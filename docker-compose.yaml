@@ -35,5 +35,35 @@ services:
     depends_on:
       - nats
 
+  alarms-service:
+    image: virtual-facility:dev
+    pull_policy: never
+    command: pn start:dev alarms-service  --no-shell
+
+    environment:
+      NATS_URL: nats://nats:4222
+
+    volumes:
+      - ./apps/alarms-service:/usr/src/app/apps/alarms-service
+      - ./libs:/usr/src/app/libs:ro
+    
+    depends_on:
+      - nats
+
+  alarms-generator:
+    image: virtual-facility:dev
+    pull_policy: never
+    command: pn start:dev alarms-generator --no-shell
+
+    environment:
+      NATS_URL: nats://nats:4222
+
+    volumes:
+      - ./apps/alarms-generator:/usr/src/app/apps/alarms-generator
+      - ./libs:/usr/src/app/libs:ro
+    
+    depends_on:
+      - nats
+
   nats:
     image: nats:2.15.4-alpine
