@@ -34,6 +34,12 @@
       ],
       "@app/schemas/*": [
         "./libs/schemas/src/*"
+      ],
+      "@app/workflows": [
+        "./libs/workflows/src/index.ts"
+      ],
+      "@app/workflows/*": [
+        "./libs/workflows/src/*"
       ]
     }
   },

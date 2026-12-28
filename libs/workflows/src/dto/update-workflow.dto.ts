@@ -1,4 +1,4 @@
-import * as z from 'zod';
+import type { z } from 'zod';
 import { createWorkflowSchema } from './create-workflow.dto.js';
 
 export const updateWorkflowSchema = createWorkflowSchema

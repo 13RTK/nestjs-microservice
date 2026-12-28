@@ -1,20 +1,27 @@
-import { Injectable } from '@nestjs/common';
-import { CreateWorkflowDto } from './dto/create-workflow.dto.js';
-import { UpdateWorkflowDto } from './dto/update-workflow.dto.js';
+import { Injectable, Logger } from '@nestjs/common';
+import type { CreateWorkflowDto, UpdateWorkflowDto } from '@app/workflows';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { workflows } from './db/schema.js';
+import { workflows } from '@app/workflows/db/schema.js';
 import { eq } from 'drizzle-orm';
 
 @Injectable()
 export class WorkflowsService {
+  private readonly logger = new Logger(WorkflowsService.name);
+
   constructor(@InjectDrizzle() private readonly db: NodePgDatabase) {}
 
   async create(createWorkflowDto: CreateWorkflowDto) {
-    return await this.db
+    const [workflow] = await this.db
       .insert(workflows)
       .values(createWorkflowDto)
       .returning();
+
+    this.logger.debug(
+      `Created workflow with id: ${workflow.id} for building ${workflow.buildingId}`,
+    );
+
+    return workflow;
   }
 
   async findAll() {

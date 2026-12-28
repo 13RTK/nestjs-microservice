@@ -1,16 +1,22 @@
-import { BadGatewayException, Injectable } from '@nestjs/common';
+import type { CreateWorkflowDto } from '@app/workflows';
+import { BadGatewayException, Inject, Injectable } from '@nestjs/common';
 import { CreateBuildingDto } from './dto/create-building.dto.js';
 import { UpdateBuildingDto } from './dto/update-building.dto.js';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { buildings } from './db/schema.js';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { eq } from 'drizzle-orm';
+import { WORKFLOWS_SERVICE } from '../constants.js';
+import { ClientProxy } from '@nestjs/microservices';
+import { lastValueFrom, timeout } from 'rxjs';
 
 @Injectable()
 export class BuildingsService {
   constructor(
     @InjectDrizzle()
     private readonly db: NodePgDatabase,
+    @Inject(WORKFLOWS_SERVICE)
+    private readonly workflowsService: ClientProxy,
   ) {}
 
   async create(createBuildingDto: CreateBuildingDto) {
@@ -25,7 +31,8 @@ export class BuildingsService {
       throw new BadGatewayException(
         {
           statusCode: 502,
-          message: 'Building saved, but workflow creation could not be confirmed',
+          message:
+            'Building saved, but workflow creation could not be confirmed',
           buildingId: createdBuilding.id,
         },
         { cause },
@@ -59,23 +66,17 @@ export class BuildingsService {
   }
 
   async createWorkflow(buildingId: number) {
-    const WORKFLOWS_URL = process.env.WORKFLOWS_URL;
+    const newWorkflow = await lastValueFrom(
+      this.workflowsService
+        .send<any, CreateWorkflowDto>('workflows.create', {
+          name: 'new workflow',
+          buildingId,
+        })
+        .pipe(timeout(5000)),
+    );
 
-    const response = await fetch(`${WORKFLOWS_URL}/workflows`, {
-      method: 'POST',
-      signal: AbortSignal.timeout(10000),
-      headers: {
-        'Content-Type': 'application/json',
-      },
+    console.log(newWorkflow);
 
-      body: JSON.stringify({ name: 'My workflow', buildingId }),
-    });
-
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new Error(`Workflow service returned HTTP ${response.status}`);
-    }
-
-    return response.json();
+    return newWorkflow;
   }
 }

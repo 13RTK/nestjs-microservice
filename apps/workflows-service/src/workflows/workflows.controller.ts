@@ -1,30 +1,21 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Body,
-  Patch,
-  Param,
-  Delete,
-} from '@nestjs/common';
+import { Controller, Get, Body, Patch, Param, Delete } from '@nestjs/common';
 import { WorkflowsService } from './workflows.service.js';
 import {
   createWorkflowSchema,
-  type CreateWorkflowDto,
-} from './dto/create-workflow.dto.js';
-import {
   updateWorkflowSchema,
+  type CreateWorkflowDto,
   type UpdateWorkflowDto,
-} from './dto/update-workflow.dto.js';
+} from '@app/workflows';
 import { idSchema } from '@app/schemas';
+import { MessagePattern, Payload } from '@nestjs/microservices';
 
 @Controller('workflows')
 export class WorkflowsController {
   constructor(private readonly workflowsService: WorkflowsService) {}
 
-  @Post()
+  @MessagePattern('workflows.create')
   create(
-    @Body({ schema: createWorkflowSchema })
+    @Payload({ schema: createWorkflowSchema })
     createWorkflowDto: CreateWorkflowDto,
   ) {
     return this.workflowsService.create(createWorkflowDto);

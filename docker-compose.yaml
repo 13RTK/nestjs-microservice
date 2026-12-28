@@ -5,18 +5,35 @@ services:
     command: pn start:dev virtual-facility --no-shell --env-file=apps/virtual-facility/.env
     ports:
       - "3000:3000"
+
     environment:
-      WORKFLOWS_URL: http://workflows-service:3001
+      NATS_URL: nats://nats:4222
+
     volumes:
       - ./apps/virtual-facility:/usr/src/app/apps/virtual-facility
       - ./libs:/usr/src/app/libs:ro
+
     depends_on:
       - workflows-service
+      - nats
 
   workflows-service:
     image: virtual-facility:dev
     pull_policy: never
     command: pn start:dev workflows-service --no-shell --env-file=apps/workflows-service/.env
+
+    environment:
+      NATS_URL: nats://nats:4222
+
     volumes:
       - ./apps/workflows-service:/usr/src/app/apps/workflows-service
       - ./libs:/usr/src/app/libs:ro
+    
+    deploy:
+      replicas: 3
+
+    depends_on:
+      - nats
+
+  nats:
+    image: nats:2.15.4-alpine
