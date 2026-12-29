@@ -14,7 +14,7 @@ export class AlarmsServiceController {
     private readonly notificationsService: ClientProxy,
   ) {}
 
-  // 同一条告警只请求一次分类。跨服务时序见 ../../../docs/alarm-flow/README.md
+  // 同一条告警只请求一次分类。跨服务时序见 https://github.com/13RTK/nestjs-microservice/blob/baff37b8c79a728a859030eb57c3e11a9322cc61/docs/alarm-flow/README.md
   @EventPattern('alarm.created')
   async create(@Payload() data: { name: string; buildingId: number }) {
     this.logger.debug(`Received alarm creation event: ${JSON.stringify(data)}`);
@@ -33,7 +33,7 @@ export class AlarmsServiceController {
       category: alarmClassification.category,
     });
 
-    // 这里等待发布完成，消费者的 ACK 只回给 RabbitMQ。详见 ../../../docs/alarm-flow/flow.txt
+    // 这里等待发布完成，消费者的 ACK 只回给 RabbitMQ。详见 https://github.com/13RTK/nestjs-microservice/blob/baff37b8c79a728a859030eb57c3e11a9322cc61/docs/alarm-flow/flow.txt
     await lastValueFrom(notify);
     this.logger.debug('Dispatched "notification.send" event');
   }

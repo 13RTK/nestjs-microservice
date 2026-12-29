@@ -34,7 +34,7 @@ services:
       rabbitmq:
         condition: service_healthy
 
-  # 告警处理同时使用 NATS 和 RabbitMQ，启动与消息流见 docs/alarm-flow/README.md
+  # 告警处理同时使用 NATS 和 RabbitMQ，启动与消息流见 https://github.com/13RTK/nestjs-microservice/blob/baff37b8c79a728a859030eb57c3e11a9322cc61/docs/alarm-flow/README.md
   alarms-service:
     image: virtual-facility:dev
     pull_policy: never

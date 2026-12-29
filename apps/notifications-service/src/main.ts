@@ -14,7 +14,7 @@ async function bootstrap() {
         urls: [process.env.RABBITMQ_URL!],
         queue: 'notifications-service',
         // 关闭自动确认，交由 sendNotification 决定 ACK 或 NACK。
-        // 消息状态图 ../../../docs/alarm-flow/flow.txt
+        // 消息状态图 https://github.com/13RTK/nestjs-microservice/blob/baff37b8c79a728a859030eb57c3e11a9322cc61/docs/alarm-flow/flow.txt
         noAck: false,
       },
     },
