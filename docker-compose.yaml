@@ -65,5 +65,35 @@ services:
     depends_on:
       - nats
 
+  alarms-classifier-service:
+    image: virtual-facility:dev
+    pull_policy: never
+    command: pn start:dev alarms-classifier-service --no-shell
+
+    environment:
+      NATS_URL: nats://nats:4222
+
+    volumes:
+      - ./apps/alarms-classifier-service:/usr/src/app/apps/alarms-classifier-service
+      - ./libs:/usr/src/app/libs:ro
+
+    depends_on:
+      - nats
+
+  notifications-service:
+    image: virtual-facility:dev
+    pull_policy: never
+    command: pn start:dev notifications-service --no-shell
+
+    environment:
+      NATS_URL: nats://nats:4222
+
+    volumes:
+      - ./apps/notifications-service:/usr/src/app/apps/notifications-service
+      - ./libs:/usr/src/app/libs:ro
+
+    depends_on:
+      - nats
+
   nats:
     image: nats:2.15.4-alpine

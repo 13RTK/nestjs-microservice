@@ -58,6 +58,12 @@
       "path": "./apps/alarms-generator/tsconfig.app.json"
     },
     {
+      "path": "./apps/alarms-classifier-service/tsconfig.app.json"
+    },
+    {
+      "path": "./apps/notifications-service/tsconfig.app.json"
+    },
+    {
       "path": "./tsconfig.spec.json"
     }
   ]
