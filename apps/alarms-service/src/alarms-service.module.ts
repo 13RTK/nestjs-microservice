@@ -2,16 +2,26 @@ import { Module } from '@nestjs/common';
 import { AlarmsServiceController } from './alarms-service.controller.js';
 import { AlarmsServiceService } from './alarms-service.service.js';
 import { ClientsModule, Transport } from '@nestjs/microservices';
-import { MESSAGE_BROKER } from './constants.js';
+import { NATS_MESSAGE_BROKER, NOTIFICATIONS_SERVICE } from './constants.js';
 
 @Module({
   imports: [
+    // NATS 按主题请求分类，RabbitMQ 按队列投递通知。两条路径见 ../../../docs/alarm-flow/alarm-flow.svg
     ClientsModule.register([
       {
-        name: MESSAGE_BROKER,
+        name: NATS_MESSAGE_BROKER,
         transport: Transport.NATS,
         options: {
           servers: process.env.NATS_URL,
+        },
+      },
+      {
+        name: NOTIFICATIONS_SERVICE,
+        transport: Transport.RMQ,
+        options: {
+          urls: [process.env.RABBITMQ_URL!],
+          // 与通知消费者的队列同名。notification.send 是 Nest 分派事件的名称。
+          queue: 'notifications-service',
         },
       },
     ]),

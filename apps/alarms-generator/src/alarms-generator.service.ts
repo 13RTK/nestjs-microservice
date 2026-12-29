@@ -9,7 +9,9 @@ export class AlarmsGeneratorService {
     @Inject(ALARMS_SERVICE) private readonly alarmsService: ClientProxy,
   ) {}
 
-  // @Interval(1000)
+  // 每秒生成一条新告警。RabbitMQ 重投通知时不会重新执行这里。
+  // 交互图（第 1 步） ../../../docs/alarm-flow/alarm-flow.html
+  @Interval(1000)
   generateAlarm() {
     const alarmCreatedEvent = {
       name: `Alarm #${Math.floor(Math.random() * 1000) + 1}`,

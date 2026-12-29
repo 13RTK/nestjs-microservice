@@ -1,6 +1,6 @@
 import { Controller, Inject, Logger } from '@nestjs/common';
 import { ClientProxy, EventPattern, Payload } from '@nestjs/microservices';
-import { MESSAGE_BROKER } from './constants.js';
+import { NATS_MESSAGE_BROKER, NOTIFICATIONS_SERVICE } from './constants.js';
 import { lastValueFrom } from 'rxjs';
 
 @Controller()
@@ -8,26 +8,32 @@ export class AlarmsServiceController {
   private readonly logger = new Logger(AlarmsServiceController.name);
 
   constructor(
-    @Inject(MESSAGE_BROKER) private readonly messageBrokerClient: ClientProxy,
+    @Inject(NATS_MESSAGE_BROKER)
+    private readonly natsMessageBrokerClient: ClientProxy,
+    @Inject(NOTIFICATIONS_SERVICE)
+    private readonly notificationsService: ClientProxy,
   ) {}
 
+  // 同一条告警只请求一次分类。跨服务时序见 ../../../docs/alarm-flow/README.md
   @EventPattern('alarm.created')
   async create(@Payload() data: { name: string; buildingId: number }) {
     this.logger.debug(`Received alarm creation event: ${JSON.stringify(data)}`);
 
+    // send() 需要订阅。等分类结果返回后，再把类别和原告警一起发给通知服务。
     const alarmClassification = await lastValueFrom(
-      this.messageBrokerClient.send('alarm.classify', data),
+      this.natsMessageBrokerClient.send('alarm.classify', data),
     );
 
     this.logger.debug(
       `Alarm ${data.name} classify as ${alarmClassification.category}`,
     );
 
-    const notify = this.messageBrokerClient.emit('notification.send', {
+    const notify = this.notificationsService.emit('notification.send', {
       alarm: data,
       category: alarmClassification.category,
     });
 
+    // 这里等待发布完成，消费者的 ACK 只回给 RabbitMQ。详见 ../../../docs/alarm-flow/flow.txt
     await lastValueFrom(notify);
     this.logger.debug('Dispatched "notification.send" event');
   }

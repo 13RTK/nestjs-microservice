@@ -1,0 +1,80 @@
+一条告警的两次投递
+==================
+
+01  告警经过哪些服务？
+
+alarms-generator  每秒生成一条，例如 Alarm #358 / buildingId 12
+    |
+    | emit('alarm.created') 经 Core NATS 发布
+    v
+alarms-service
+    |---- send('alarm.classify') ----> NATS ----> alarms-classifier-service
+    |<--- { category: 'critical' } --- NATS <---- 返回一次随机分类
+    |
+    | emit('notification.send', { alarm, category })
+    v
+RabbitMQ  默认交换机 --> notifications-service 队列
+    |
+    v
+notifications-service  @EventPattern('notification.send')
+    |
+    v
+sendNotification()  见图 02
+
+02  为什么会打印两遍？（同一条通知，正常演示路径）
+
+RabbitMQ                              NotificationsServiceController
+    |                                              |
+    |-------- 投递，redelivered = false ----------->|
+    |                                              | debug 打印原始数据
+    |<------- nack(msg, false, true) --------------| 模拟失败，要求重新入队
+    |                                              |
+    |-------- 再投，redelivered = true ------------>|
+    |                                              | debug 再打印一次
+    |                                              | verbose 提示已经重投
+    |<------- ack(msg) ----------------------------| 确认后直接 return
+    |                                              |
+    +-- 移除该消息                                 结束
+
+回路只经过 RabbitMQ 和通知消费者。Generator 不重发，Classifier 不重新分类。
+发布者的 Dispatched 日志和消费者日志可能交错，不能根据先后顺序判断业务成功。
+
+03  RabbitMQ 在哪一步移除消息？
+
+自动确认（noAck: true，旧行为）
+    Ready --> 投递后视为已确认 --> 业务抛错也不会因此自动重投
+
+手动确认（noAck: false，本次配置）
+    Ready --> 投递 --> Unacknowledged（已投递，等待确认）
+       ^                      |
+       |                      +-- ack(msg) ----------------> 确认并移除
+       |                      +-- nack(msg, false, false) -> 死信或丢弃
+       |                      +-- 仅抛异常，连接仍在 ------> 仍待确认
+       |                      |
+       +-- 重新入队 <---------+-- nack(msg, false, true)
+       |                      |
+       +-- 重新入队 <---------+-- 未确认时关闭通道或连接
+
+Ready 与 Unacknowledged 是队列状态。下表只计这一条消息，实际变化可能很快。
+
+    阶段                    Ready    Unacknowledged
+    首次入队                  1             0
+    第一次投递                0             1
+    NACK 后重新入队           1             0
+    第二次投递                0             1
+    ACK 后                    0             0
+
+04  教程演示与真正的业务重试有什么差别？
+
+当前演示
+    收到通知 --> 打印 debug --> 是否重投？
+                                |-- 否 --> NACK 并重新入队
+                                +-- 是 --> 打印 verbose，ACK，结束
+
+真实发送的示意（项目尚未实现）
+    收到通知 --> 检查幂等性 --> 尝试发送邮件或短信
+                              |-- 成功 --> 记录结果，ACK
+                              |-- 暂时失败且未超限 --> 延迟重试
+                              +-- 永久失败或超限 --> 死信处理或人工排查
+
+redelivered 只标记是否可能投递过，不能据此认定此前发送失败或获取重试次数。

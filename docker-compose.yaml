@@ -5,19 +5,15 @@ services:
     command: pn start:dev virtual-facility --no-shell --env-file=apps/virtual-facility/.env
     ports:
       - "3000:3000"
-
     environment:
       NATS_URL: nats://nats:4222
       RABBITMQ_URL: amqp://rabbitmq:5672
-
     volumes:
       - ./apps/virtual-facility:/usr/src/app/apps/virtual-facility
       - ./libs:/usr/src/app/libs:ro
 
     depends_on:
       workflows-service:
-        condition: service_started
-      nats:
         condition: service_started
       rabbitmq:
         condition: service_healthy
@@ -26,51 +22,44 @@ services:
     image: virtual-facility:dev
     pull_policy: never
     command: pn start:dev workflows-service --no-shell --env-file=apps/workflows-service/.env
-
     environment:
       NATS_URL: nats://nats:4222
       RABBITMQ_URL: amqp://rabbitmq:5672
-
     volumes:
       - ./apps/workflows-service:/usr/src/app/apps/workflows-service
       - ./libs:/usr/src/app/libs:ro
-    
     deploy:
       replicas: 3
-
     depends_on:
-      nats:
-        condition: service_started
       rabbitmq:
         condition: service_healthy
 
+  # 告警处理同时使用 NATS 和 RabbitMQ，启动与消息流见 docs/alarm-flow/README.md
   alarms-service:
     image: virtual-facility:dev
     pull_policy: never
     command: pn start:dev alarms-service  --no-shell
-
     environment:
+      RABBITMQ_URL: amqp://rabbitmq:5672
       NATS_URL: nats://nats:4222
-
     volumes:
       - ./apps/alarms-service:/usr/src/app/apps/alarms-service
       - ./libs:/usr/src/app/libs:ro
-    
     depends_on:
-      - nats
+      rabbitmq:
+        condition: service_healthy
+      nats:
+        condition: service_started
 
   alarms-generator:
     image: virtual-facility:dev
     pull_policy: never
     command: pn start:dev alarms-generator --no-shell
-
     environment:
       NATS_URL: nats://nats:4222
-
     volumes:
       - ./apps/alarms-generator:/usr/src/app/apps/alarms-generator
       - ./libs:/usr/src/app/libs:ro
-    
     depends_on:
       - nats
 
@@ -78,31 +67,27 @@ services:
     image: virtual-facility:dev
     pull_policy: never
     command: pn start:dev alarms-classifier-service --no-shell
-
     environment:
       NATS_URL: nats://nats:4222
-
     volumes:
       - ./apps/alarms-classifier-service:/usr/src/app/apps/alarms-classifier-service
       - ./libs:/usr/src/app/libs:ro
-
     depends_on:
       - nats
 
+  # 等到 RabbitMQ 的 5672 端口开始监听，再启动手动确认消费者。
   notifications-service:
     image: virtual-facility:dev
     pull_policy: never
     command: pn start:dev notifications-service --no-shell
-
     environment:
-      NATS_URL: nats://nats:4222
-
+      RABBITMQ_URL: amqp://rabbitmq:5672
     volumes:
       - ./apps/notifications-service:/usr/src/app/apps/notifications-service
       - ./libs:/usr/src/app/libs:ro
-
     depends_on:
-      - nats
+      rabbitmq:
+        condition: service_healthy
 
   nats:
     image: nats:2.15.4-alpine

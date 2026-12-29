@@ -1,18 +1,21 @@
 import { NestFactory } from '@nestjs/core';
 import { NotificationsServiceModule } from './notifications-service.module.js';
 import { StandardSchemaValidationPipe } from '@nestjs/common';
-import { NatsOptions, Transport } from '@nestjs/microservices';
+import { RmqOptions, Transport } from '@nestjs/microservices';
 
 async function bootstrap() {
   const app = await NestFactory.create(NotificationsServiceModule);
   app.useGlobalPipes(new StandardSchemaValidationPipe());
 
-  app.connectMicroservice<NatsOptions>(
+  app.connectMicroservice<RmqOptions>(
     {
-      transport: Transport.NATS,
+      transport: Transport.RMQ,
       options: {
-        servers: process.env.NATS_URL,
+        urls: [process.env.RABBITMQ_URL!],
         queue: 'notifications-service',
+        // 关闭自动确认，交由 sendNotification 决定 ACK 或 NACK。
+        // 消息状态图 ../../../docs/alarm-flow/flow.txt
+        noAck: false,
       },
     },
     {
