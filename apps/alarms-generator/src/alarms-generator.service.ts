@@ -9,7 +9,7 @@ export class AlarmsGeneratorService {
     @Inject(ALARMS_SERVICE) private readonly alarmsService: ClientProxy,
   ) {}
 
-  @Interval(1000)
+  // @Interval(1000)
   generateAlarm() {
     const alarmCreatedEvent = {
       name: `Alarm #${Math.floor(Math.random() * 1000) + 1}`,

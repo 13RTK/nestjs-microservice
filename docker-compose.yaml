@@ -8,14 +8,19 @@ services:
 
     environment:
       NATS_URL: nats://nats:4222
+      RABBITMQ_URL: amqp://rabbitmq:5672
 
     volumes:
       - ./apps/virtual-facility:/usr/src/app/apps/virtual-facility
       - ./libs:/usr/src/app/libs:ro
 
     depends_on:
-      - workflows-service
-      - nats
+      workflows-service:
+        condition: service_started
+      nats:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
 
   workflows-service:
     image: virtual-facility:dev
@@ -24,6 +29,7 @@ services:
 
     environment:
       NATS_URL: nats://nats:4222
+      RABBITMQ_URL: amqp://rabbitmq:5672
 
     volumes:
       - ./apps/workflows-service:/usr/src/app/apps/workflows-service
@@ -33,7 +39,10 @@ services:
       replicas: 3
 
     depends_on:
-      - nats
+      nats:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
 
   alarms-service:
     image: virtual-facility:dev
@@ -97,3 +106,12 @@ services:
 
   nats:
     image: nats:2.15.4-alpine
+
+  rabbitmq:
+    image: rabbitmq:4-alpine
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_listener", "5672"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
