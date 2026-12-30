@@ -7,13 +7,13 @@ import {
   type UpdateWorkflowDto,
 } from '@app/workflows';
 import { idSchema } from '@app/schemas';
-import { MessagePattern, Payload } from '@nestjs/microservices';
+import { EventPattern, Payload } from '@nestjs/microservices';
 
 @Controller('workflows')
 export class WorkflowsController {
   constructor(private readonly workflowsService: WorkflowsService) {}
 
-  @MessagePattern('workflows.create')
+  @EventPattern('workflows.create')
   create(
     @Payload({ schema: createWorkflowSchema })
     createWorkflowDto: CreateWorkflowDto,
