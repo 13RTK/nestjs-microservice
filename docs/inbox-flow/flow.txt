@@ -1,0 +1,77 @@
+重复投递 + 3 副本并发，Inbox 如何确保只建一条工作流？
+========================================================
+
+01  全链路：从新建楼宇到创建工作流
+
+POST /buildings  (用户提交新楼宇)
+    |
+    v
+virtual-facility  (BuildingsService.create)
+    +---------------------------------------------------+
+    | 数据库事务                                         |
+    |   1. INSERT INTO buildings  --> id = 12           |
+    |   2. INSERT INTO outbox     --> id = 42           |
+    +---------------------------------------------------+
+    |
+    | OutboxProcessor  @Cron 每 10 秒轮询
+    | new RmqRecord(payload, { messageId: "42" })
+    | emit('workflows.create')  (persistent: true + Publisher Confirm)
+    v
+RabbitMQ 队列: workflows-service  (noAck: false)
+    |   [风险 1] Outbox 发完删记录前宕机 --> 重发相同 messageId = "42"
+    |   [风险 2] 消费者写库前断线未 ACK  --> 重投相同 messageId = "42"
+    v
+workflows-service (replicas: 3)  见图 02 & 图 03
+
+02  收件登记：WorkflowsController.create()  （防重复投递）
+
+RabbitMQ 投递 workflows.create (messageId = "42")
+    |
+    v
+WorkflowsController.create()
+    |  1. @Payload({ schema: createWorkflowSchema }) 校验参数
+    |  2. 读取 message.properties.messageId
+    |  3. INSERT INTO inbox (messageId, pattern, status='pending', payload)
+    |     ON CONFLICT (messageId) DO NOTHING
+    |
+    +---- 首次到达 (inbox 无 "42") ---------> 新增 1 条 pending 记录
+    |
+    +---- 重复到达 (触发 UNIQUE 冲突) ------> 静默忽略，不报错不插第二条
+    |
+    v
+channel.ack(message)  (手动确认，RabbitMQ 移除该消息)
+
+注：若在步骤 3 写库完成前进程崩溃，不会执行 ack()，RabbitMQ 会把消息重新投递给其他副本。
+
+03  事务消费：WorkflowsInboxProcessor  （防 3 副本并发重复建单）
+
+workflows-service 的 3 个副本每 10 秒同时触发 @Cron：
+
+    副本 A                        副本 B / 副本 C
+      |                                 |
+      v                                 v
+BEGIN TRANSACTION               BEGIN TRANSACTION
+      |                                 |
+SELECT ... WHERE status='pending'       SELECT ... WHERE status='pending'
+ORDER BY createdAt, id LIMIT 100        ORDER BY createdAt, id LIMIT 100
+FOR UPDATE SKIP LOCKED                  FOR UPDATE SKIP LOCKED
+      |                                 |
+  [拿到 id=42 的行锁]               [跳过已被锁定的行 --> 返回 []]
+      |                                 |
+  createWorkflow(msg, tx):          静默结束（不报错、不阻塞、不重复）
+    1. Zod 校验 payload
+    2. tx.insert(workflows).returning()
+    3. tx.update(inbox)
+       SET status = 'processed'
+       WHERE id = message.id
+      |
+    COMMIT  (两步同生共死；任意一步失败全部回滚，下轮重试)
+
+04  三道防线对照表
+
+| 风险场景 | 对应防线 | 落地位置 |
+| --- | --- | --- |
+| 发送方漏发 / 发完前宕机 | 事务 Outbox + Publisher Confirm + persistent: true | BuildingsService / OutboxProcessor / OutboxModule |
+| 同一 messageId 重复投递 | inbox.messageId UNIQUE + onConflictDoNothing + 手动 ACK | inbox/db/schema.ts / WorkflowsController / main.ts |
+| 3 个副本同时 Cron 抢同一条消息 | PostgreSQL FOR UPDATE SKIP LOCKED 悲观写锁 | InboxService.processInboxMessages() |
+| 建完工作流但没来得及改状态 | 创建 workflow 与更新 inbox.status 复用同一个事务 tx | WorkflowsInboxProcessor.createWorkflow() |

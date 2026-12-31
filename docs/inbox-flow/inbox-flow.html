@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>重复投递 + 3 副本并发，Inbox 如何只建一条工作流？</title>
+<style>
+:root { color-scheme: light dark }
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  color: var(--foreground, light-dark(#132c41, #eaf3fa));
+  font: 15px/1.6 var(--font-sans, system-ui, -apple-system, sans-serif);
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  align-items: start;
+  gap: 20px;
+  max-width: 1320px;
+  margin: auto;
+  padding: 12px;
+}
+.diagram {
+  border-radius: var(--radius, 12px);
+  overflow: hidden;
+  border: 1px solid var(--border, light-dark(#d8e3ec, #334155));
+}
+.diagram svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+aside {
+  position: sticky;
+  top: 12px;
+  padding: 16px;
+  border: 1px solid var(--border, light-dark(#d8e3ec, #334155));
+  border-radius: var(--radius, 12px);
+  background: var(--card, light-dark(#ffffff, #0f172a));
+}
+strong {
+  display: inline-block;
+  font-size: 13px;
+  color: var(--success, light-dark(#08776c, #5eead4));
+}
+h2 {
+  font-size: 19px;
+  line-height: 1.35;
+  margin: 6px 0 8px;
+}
+p {
+  margin: 0 0 12px;
+  min-height: 92px;
+  font-size: 14px;
+  color: var(--muted-foreground, light-dark(#405a71, #cbd5e1));
+}
+pre {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--code-background, light-dark(#eef5fc, #1e293b));
+  color: var(--foreground, light-dark(#132c41, #e2e8f0));
+  font: 12px/1.5 var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+nav {
+  display: flex;
+  gap: 8px;
+}
+button {
+  flex: 1;
+  cursor: pointer;
+  border: 1px solid var(--border, light-dark(#bfd1de, #475569));
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 10px;
+  background: transparent;
+  color: inherit;
+}
+button:hover:not(:disabled) {
+  border-color: var(--primary, #155fa8);
+}
+button:last-child {
+  background: var(--primary, #155fa8);
+  color: var(--primary-foreground, #ffffff);
+  border-color: var(--primary, #155fa8);
+}
+button:disabled {
+  opacity: .42;
+  cursor: default;
+}
+.hint {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted-foreground, light-dark(#647b8b, #94a3b8));
+}
+svg g {
+  transition: opacity .18s ease;
+}
+@media (max-width: 860px) {
+  main {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 0;
+  }
+  aside {
+    position: static;
+  }
+  p {
+    min-height: 0;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="diagram">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 1408" width="960" height="1408" font-family="PingFang SC, Hiragino Sans GB, Microsoft YaHei, system-ui, sans-serif">
+      <title>重复投递 + 3 副本并发，Inbox 如何只建一条工作流？</title>
+      <defs>
+        <marker id="m155fa8" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#155fa8"/></marker>
+        <marker id="m08776c" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#08776c"/></marker>
+        <marker id="mb34519" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#b34519"/></marker>
+        <marker id="m3730a3" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#3730a3"/></marker>
+        <marker id="m647b8b" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#647b8b"/></marker>
+      </defs>
+      <rect x="0" y="0" width="960" height="1408" fill="#f8fafc"/>
+      <text x="36" y="50" font-size="30" font-weight="600" fill="#132c41">重复投递 + 3 副本并发，Inbox 如何只建一条工作流？</text>
+      <text x="38" y="82" font-size="17" font-weight="400" fill="#405a71">示例  ·  buildingId = 12   /   messageId = "42"   /   workflows-service (replicas: 3)</text>
+
+      <rect x="24" y="104" width="912" height="196" rx="16" fill="#e7f1fd"/>
+      <text x="48" y="138" font-size="20" font-weight="600" fill="#155fa8">01  发送与投递  ·  Outbox 持久化发布到 RabbitMQ</text>
+
+      <rect x="24" y="332" width="912" height="460" rx="16" fill="#e4f4ef"/>
+      <text x="48" y="366" font-size="20" font-weight="600" fill="#08776c">02  收件登记  ·  唯一约束去重 + 手动 ACK</text>
+
+      <rect x="24" y="816" width="912" height="500" rx="16" fill="#eef2ff"/>
+      <text x="48" y="850" font-size="20" font-weight="600" fill="#3730a3">03  事务消费  ·  3 副本并发 + 行锁 + 同事务提交</text>
+
+      <g id="s1">
+        <rect x="48" y="156" width="360" height="100" rx="14" fill="white" stroke="#155fa8" stroke-width="2"/>
+        <text x="228" y="188" font-size="20" font-weight="600" fill="#155fa8" text-anchor="middle">virtual-facility (Outbox)</text>
+        <text x="228" y="214" font-size="15" font-weight="400" fill="#405a71" text-anchor="middle">同事务写 buildings(12) + outbox(42)</text>
+        <text x="228" y="238" font-size="14" font-weight="400" fill="#647b8b" text-anchor="middle">每 10 秒轮询 · Publisher Confirm 后删记录</text>
+
+        <path d="M408 206H548" fill="none" stroke="#155fa8" stroke-width="3" stroke-linejoin="round" marker-end="url(#m155fa8)"/>
+        <text x="478" y="190" font-size="15" font-weight="600" fill="#155fa8" text-anchor="middle">workflows.create</text>
+        <text x="478" y="226" font-size="14" font-weight="400" fill="#405a71" text-anchor="middle">persistent: true</text>
+        <text x="478" y="246" font-size="13" font-weight="600" fill="#b34519" text-anchor="middle">可能重发 / 重投</text>
+
+        <rect x="552" y="156" width="360" height="100" rx="14" fill="white" stroke="#155fa8" stroke-width="2"/>
+        <text x="732" y="188" font-size="20" font-weight="600" fill="#155fa8" text-anchor="middle">RabbitMQ 队列</text>
+        <text x="732" y="214" font-size="15" font-weight="400" fill="#405a71" text-anchor="middle">workflows-service  ·  noAck: false</text>
+        <text x="732" y="238" font-size="14" font-weight="400" fill="#647b8b" text-anchor="middle">properties.messageId = "42"</text>
+
+        <text x="48" y="284" font-size="14" font-weight="400" fill="#405a71">即使发布后删记录前宕机重发，或消费者断线重投，messageId 仍为 "42"</text>
+      </g>
+
+      <g id="s2">
+        <path d="M732 256V312H480V386" fill="none" stroke="#08776c" stroke-width="3" stroke-linejoin="round" marker-end="url(#m08776c)"/>
+        <rect x="502" y="296" width="206" height="32" rx="16" fill="#08776c"/>
+        <text x="605" y="317" font-size="15" font-weight="600" fill="white" text-anchor="middle">投递 workflows.create</text>
+
+        <rect x="220" y="390" width="520" height="78" rx="14" fill="white" stroke="#08776c" stroke-width="2"/>
+        <text x="480" y="421" font-size="20" font-weight="600" fill="#08776c" text-anchor="middle">WorkflowsController.create()</text>
+        <text x="480" y="448" font-size="15" font-weight="400" fill="#405a71" text-anchor="middle">Zod 校验 payload  ·  读取 message.properties.messageId = "42"</text>
+
+        <path d="M480 468V496" fill="none" stroke="#08776c" stroke-width="3" stroke-linejoin="round" marker-end="url(#m08776c)"/>
+
+        <rect x="200" y="500" width="560" height="44" rx="22" fill="#132c41"/>
+        <text x="480" y="528" font-size="15" font-weight="600" fill="white" text-anchor="middle">INSERT INTO inbox ... ON CONFLICT (messageId) DO NOTHING</text>
+      </g>
+
+      <g id="s3">
+        <path d="M200 522H140V584" fill="none" stroke="#08776c" stroke-width="3" stroke-linejoin="round" marker-end="url(#m08776c)"/>
+        <text x="252" y="574" font-size="16" font-weight="600" fill="#08776c" text-anchor="middle">首次到达 · 写入成功</text>
+
+        <rect x="56" y="588" width="384" height="78" rx="14" fill="white" stroke="#08776c" stroke-width="2"/>
+        <text x="248" y="619" font-size="18" font-weight="600" fill="#08776c" text-anchor="middle">inbox 新增 1 条 pending</text>
+        <text x="248" y="646" font-size="15" font-weight="400" fill="#405a71" text-anchor="middle">messageId = "42"  ·  status = 'pending'</text>
+      </g>
+
+      <g id="s4">
+        <path d="M760 522H820V584" fill="none" stroke="#b34519" stroke-width="3" stroke-linejoin="round" marker-end="url(#mb34519)"/>
+        <text x="708" y="574" font-size="16" font-weight="600" fill="#b34519" text-anchor="middle">重复到达 · UNIQUE 冲突</text>
+
+        <rect x="520" y="588" width="384" height="78" rx="14" fill="#fff3e9" stroke="#b34519" stroke-width="2"/>
+        <text x="712" y="619" font-size="18" font-weight="600" fill="#b34519" text-anchor="middle">DO NOTHING · 静默忽略</text>
+        <text x="712" y="646" font-size="15" font-weight="400" fill="#b34519" text-anchor="middle">不报错、不覆盖、不新增重复行</text>
+      </g>
+
+      <g id="s5">
+        <path d="M248 666V686H480" fill="none" stroke="#08776c" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M712 666V686H480" fill="none" stroke="#b34519" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M480 686V702" fill="none" stroke="#08776c" stroke-width="3" stroke-linejoin="round" marker-end="url(#m08776c)"/>
+
+        <rect x="200" y="706" width="560" height="66" rx="14" fill="white" stroke="#08776c" stroke-width="2"/>
+        <text x="480" y="734" font-size="18" font-weight="600" fill="#08776c" text-anchor="middle">channel.ack(message)  ·  手动确认</text>
+        <text x="480" y="758" font-size="14" font-weight="400" fill="#405a71" text-anchor="middle">确认安全落库（或已存在）后才移除队列消息；写库前宕机则自动重投</text>
+      </g>
+
+      <g id="s6">
+        <rect x="150" y="868" width="660" height="68" rx="14" fill="white" stroke="#3730a3" stroke-width="2"/>
+        <text x="480" y="897" font-size="18" font-weight="600" fill="#3730a3" text-anchor="middle">WorkflowsInboxProcessor  ·  @Cron 每 10 秒轮询</text>
+        <text x="480" y="922" font-size="14" font-weight="400" fill="#405a71" text-anchor="middle">3 个副本并发调用 InboxService.processInboxMessages(process, { take: 100 })</text>
+
+        <path d="M480 936V960" fill="none" stroke="#3730a3" stroke-width="3" stroke-linejoin="round" marker-end="url(#m3730a3)"/>
+
+        <rect x="48" y="964" width="864" height="332" rx="14" fill="white" fill-opacity="0.72" stroke="#3730a3" stroke-width="2" stroke-dasharray="7 5"/>
+        <text x="68" y="988" font-size="14" font-weight="600" fill="#3730a3">BEGIN TRANSACTION  ·  db.transaction(async (tx) =&gt; ...)</text>
+
+        <rect x="96" y="1000" width="768" height="64" rx="12" fill="#3730a3"/>
+        <text x="480" y="1026" font-size="15" font-weight="600" fill="white" text-anchor="middle">SELECT ... FROM inbox WHERE status = 'pending' ORDER BY createdAt, id LIMIT 100</text>
+        <text x="480" y="1050" font-size="15" font-weight="600" fill="#fde68a" text-anchor="middle">FOR UPDATE SKIP LOCKED  （悲观写锁 · 自动跳过已被其他副本锁定的行）</text>
+
+        <path d="M723 1064V1096" fill="none" stroke="#647b8b" stroke-width="3" stroke-linejoin="round" marker-end="url(#m647b8b)"/>
+        <text x="737" y="1086" font-size="14" font-weight="600" fill="#647b8b">副本 B / C · 跳过</text>
+
+        <rect x="560" y="1100" width="326" height="106" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="2"/>
+        <text x="723" y="1132" font-size="17" font-weight="600" fill="#405a71" text-anchor="middle">返回空数组 []，静默结束</text>
+        <text x="723" y="1158" font-size="14" font-weight="400" fill="#647b8b" text-anchor="middle">不阻塞、不报错、不重复处理</text>
+        <text x="723" y="1182" font-size="13" font-weight="400" fill="#647b8b" text-anchor="middle">若积压超过 100 条则并行处理后续批次</text>
+      </g>
+
+      <g id="s7">
+        <path d="M300 1064V1096" fill="none" stroke="#3730a3" stroke-width="3" stroke-linejoin="round" marker-end="url(#m3730a3)"/>
+        <text x="286" y="1086" font-size="14" font-weight="600" fill="#3730a3" text-anchor="end">副本 A · 拿到行锁</text>
+
+        <rect x="74" y="1100" width="452" height="112" rx="12" fill="white" stroke="#08776c" stroke-width="2"/>
+        <text x="300" y="1128" font-size="17" font-weight="600" fill="#08776c" text-anchor="middle">createWorkflow(message, tx)</text>
+        <text x="300" y="1154" font-size="14" font-weight="400" fill="#132c41" text-anchor="middle">① Zod 校验 payload → tx.insert(workflows).returning()</text>
+        <text x="300" y="1178" font-size="14" font-weight="400" fill="#132c41" text-anchor="middle">② tx.update(inbox).set({ status: 'processed' })</text>
+        <text x="300" y="1199" font-size="13" font-weight="400" fill="#647b8b" text-anchor="middle">WHERE inbox.id = message.id（复用外层事务 tx）</text>
+
+        <path d="M300 1212V1236" fill="none" stroke="#08776c" stroke-width="3" stroke-linejoin="round" marker-end="url(#m08776c)"/>
+
+        <rect x="74" y="1240" width="812" height="40" rx="10" fill="#08776c"/>
+        <text x="480" y="1265" font-size="15" font-weight="600" fill="white" text-anchor="middle">COMMIT  ·  工作流落库与状态改 processed 同生共死（任意一步失败全部回滚，下轮重试）</text>
+      </g>
+
+      <text x="480" y="1352" font-size="19" font-weight="600" fill="#132c41" text-anchor="middle">消息投递 N 次  +  3 副本并发轮询   →   inbox 仅 1 条   →   workflow 仅建 1 条</text>
+      <text x="480" y="1382" font-size="15" font-weight="400" fill="#405a71" text-anchor="middle">三道防线：messageId UNIQUE 去重  ·  FOR UPDATE SKIP LOCKED 防抢单  ·  同事务绑定建表与改状态</text>
+    </svg>
+  </div>
+
+  <aside aria-live="polite">
+    <strong></strong>
+    <h2></h2>
+    <p></p>
+    <pre></pre>
+    <nav>
+      <button type="button" onclick="go(0)">总览</button>
+      <button type="button" id="prev" onclick="go(i - 1)">上一步</button>
+      <button type="button" id="next" onclick="go(i + 1)">开始</button>
+    </nav>
+    <div class="hint">可按键盘左右方向键逐步切换 · 示例数据，不访问真实服务</div>
+  </aside>
+</main>
+<script>
+const steps = [
+  [
+    '为什么需要 Inbox 三道防线？',
+    'Outbox 能防漏发，但挡不住重发；RabbitMQ 重投和 3 副本并发也会导致重复执行。Inbox 把“收件登记”和“业务处理”拆成两步，靠唯一约束、行锁和同事务确保同一条消息只产生 1 条工作流。',
+    'buildingId = 12 · messageId = "42"\nworkflows-service replicas = 3'
+  ],
+  [
+    '01 · Outbox 持久化发往 RabbitMQ',
+    'virtual-facility 在同一事务写入楼宇 12 与 Outbox 记录 42。后台每 10 秒轮询，把 outbox.id 作为 messageId，开启 persistent: true 发往 workflows-service 队列，等 Publisher Confirm 后删 Outbox。',
+    'new RmqRecord(outbox.payload, {\n  messageId: `${outbox.id}`,\n})'
+  ],
+  [
+    '02 · 消费者收到消息，先做登记而不是直接建业务表',
+    'workflows-service 开启了 noAck: false。Controller 收到 workflows.create 后先用 Zod 校验，读取 message.properties.messageId，尝试写入 inbox 表。',
+    'INSERT INTO inbox (...)\nON CONFLICT (messageId) DO NOTHING'
+  ],
+  [
+    '03 · 首次到达：成功记入收件箱',
+    'messageId = "42" 此前没出现过，数据库插入 1 条 status = "pending" 的收件记录。此时还没创建工作流，但这条任务已经安全落盘。',
+    '{ messageId: "42", pattern: "workflows.create",\n  status: "pending", payload: { buildingId: 12, name: "my workflow" } }'
+  ],
+  [
+    '04 · 重复到达：唯一约束静默拦截',
+    '就算 Outbox 删记录前宕机重发，或者 RabbitMQ 再次投递了同一个 messageId = "42"，数据库的 UNIQUE 约束会触发 onConflictDoNothing，不报错也不插第二条。',
+    '.onConflictDoNothing({\n  target: inbox.messageId,\n})'
+  ],
+  [
+    '05 · 确认落库后手动 ACK',
+    '不管是首次写入成功还是重复消息被忽略，只要 inbox 里已经稳妥存着记录，就调用 channel.ack(message) 通知 RabbitMQ 移除消息。如果写库前宕机，消息未 ACK，RabbitMQ 会自动重投。',
+    'const channel = context.getChannelRef();\nchannel.ack(message);'
+  ],
+  [
+    '06 · 3 副本每 10 秒轮询，用行锁防抢单',
+    'workflows-service 有 3 个副本同时跑 @Cron。InboxService 开启事务并执行 FOR UPDATE SKIP LOCKED：副本 A 锁住待处理行，副本 B/C 自动跳过已锁行并静默返回，不报错也不撞车。',
+    ".where(eq(inbox.status, 'pending'))\n.orderBy(asc(inbox.createdAt), asc(inbox.id))\n.limit(100)\n.for('update', { skipLocked: true })"
+  ],
+  [
+    '07 · 同事务创建工作流并标记 processed',
+    '副本 A 复用外层传入的同一个 tx：先插入 workflows 表并 returning() 拿到新 ID，再按 inbox.id 把状态改成 processed。两步同生共死，任何一步失败整笔回滚，下轮重试。',
+    "const [workflow] = await tx.insert(workflows).values(dto).returning();\nawait tx.update(inbox)\n  .set({ status: 'processed' })\n  .where(eq(inbox.id, message.id));"
+  ]
+];
+let i = 0;
+function go(n) {
+  i = Math.max(0, Math.min(n, steps.length - 1));
+  const q = s => document.querySelector(s);
+  q('aside strong').textContent = i ? `${i} / ${steps.length - 1}` : '全流程总览';
+  q('aside h2').textContent = steps[i][0];
+  q('aside p').textContent = steps[i][1];
+  q('aside pre').textContent = steps[i][2];
+  document.querySelectorAll('svg g').forEach(g => {
+    const id = Number(g.id.slice(1));
+    const show = !i || id === i || (i === 5 && (id === 3 || id === 4 || id === 5));
+    g.style.opacity = show ? '1' : '0.22';
+  });
+  q('#prev').disabled = !i;
+  q('#next').textContent = i === 0 ? '开始' : i === steps.length - 1 ? '重看' : '下一步';
+  q('#next').onclick = () => go(i === steps.length - 1 ? 1 : i + 1);
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') go(i + 1);
+  if (e.key === 'ArrowLeft') go(i - 1);
+});
+go(0);
+</script>
+</body>
+</html>
