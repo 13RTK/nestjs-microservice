@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>从一条告警追到四行日志</title>
+<style>
+:root { color-scheme: light dark }
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  color: var(--foreground, light-dark(#132c41, #eaf3fa));
+  font: 15px/1.6 var(--font-sans, system-ui, -apple-system, sans-serif);
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  align-items: start;
+  gap: 20px;
+  max-width: 1320px;
+  margin: auto;
+  padding-block: 8px;
+}
+.diagram {
+  border-radius: var(--radius, 12px);
+  overflow: hidden;
+  border: 1px solid var(--border, light-dark(#d8e3ec, #334155));
+}
+.diagram svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+aside {
+  position: sticky;
+  top: 12px;
+  padding: 16px;
+  border: 1px solid var(--border, light-dark(#d8e3ec, #334155));
+  border-radius: var(--radius, 12px);
+  background: var(--card, light-dark(#ffffff, #0f172a));
+}
+strong {
+  display: inline-block;
+  font-size: 13px;
+  color: var(--success, light-dark(#08776c, #5eead4));
+}
+h2 {
+  font-size: 19px;
+  line-height: 1.35;
+  margin: 6px 0 8px;
+}
+p {
+  margin: 0 0 12px;
+  min-height: 92px;
+  font-size: 14px;
+  color: var(--muted-foreground, light-dark(#405a71, #cbd5e1));
+}
+pre {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--code-background, light-dark(#eef5fc, #1e293b));
+  color: var(--foreground, light-dark(#132c41, #e2e8f0));
+  font: 12px/1.5 var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+nav {
+  display: flex;
+  gap: 8px;
+}
+button {
+  flex: 1;
+  cursor: pointer;
+  border: 1px solid var(--border, light-dark(#bfd1de, #475569));
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 10px;
+  background: transparent;
+  color: inherit;
+}
+button:hover:not(:disabled) {
+  border-color: var(--primary, #155fa8);
+}
+button:last-child {
+  background: var(--primary, #155fa8);
+  color: var(--primary-foreground, #ffffff);
+  border-color: var(--primary, #155fa8);
+}
+button:disabled {
+  opacity: .42;
+  cursor: default;
+}
+.hint {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted-foreground, light-dark(#647b8b, #94a3b8));
+}
+svg g {
+  cursor: pointer;
+  transition: opacity .18s ease;
+}
+@media (max-width: 860px) {
+  main {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 0;
+  }
+  aside {
+    position: static;
+  }
+  p {
+    min-height: 0;
+  }
+}
+@media (max-width: 520px) {
+  pre, .hint { display: none }
+  h2 { font-size: 16px; display: inline; margin-left: 8px }
+  p { font-size: 13px; margin: 5px 0 8px }
+  aside { padding: 12px }
+}
+@media (prefers-reduced-motion: reduce) { svg g { transition: none } }
+</style>
+</head>
+<body>
+<main>
+  <div class="diagram">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 1060" width="840" height="1060" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" fill="#19364e" role="img" aria-labelledby="title desc">
+  <title id="title">如何用一个追踪编号找到同一条告警的四行日志</title>
+  <desc id="desc">生成器在 NATS 消息头写入 trace-id。告警服务记录收到消息，代理复制编号，分类服务记录请求。告警服务记录结果和发布通知。RabbitMQ 通知没有携带此编号。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#53758b"/></marker>
+  </defs>
+  <rect width="840" height="1060" fill="#f8fafc"/>
+  <text x="32" y="48" font-size="32" font-weight="bold">一条告警，怎样串起两个服务的日志？</text>
+  <text x="34" y="85" font-size="20" fill="#526879">实测样本　Alarm #63　／　楼宇 34　／　分类 critical</text>
+  <rect x="32" y="105" width="776" height="52" rx="12" fill="#e3f4ef"/>
+  <text x="51" y="139" font-size="20" font-family="Menlo, monospace" fill="#076b5e">trace-id = 01a2cd44-e4b8-7fd3-a071-a81955ea8c1b</text>
+  <path d="M55 225V335 M55 380V472 M55 515V618 M55 660V764" fill="none" stroke="#53758b" stroke-width="3" marker-end="url(#arrow)"/>
+  <path d="M55 810V947" fill="none" stroke="#53758b" stroke-width="3" stroke-dasharray="7 6" marker-end="url(#arrow)"/>
+  <g id="s1">
+    <circle cx="55" cy="205" r="21" fill="#155fa8"/><text x="55" y="213" text-anchor="middle" fill="white">1</text>
+    <rect x="99" y="179" width="709" height="94" rx="14" fill="#e7f1fd"/>
+    <text x="120" y="215" font-size="24" font-weight="bold" fill="#155fa8">告警生成器</text>
+    <text x="788" y="214" text-anchor="end" font-size="19" fill="#155fa8">TracingService</text>
+    <text x="120" y="251">为这次告警生成新编号，把它写入 NATS 消息头。</text>
+    <text x="100" y="308" fill="#076b5e" font-size="20">↓　NATS 发布 alarm.created　·　携带同一个编号</text>
+  </g>
+  <g id="s2">
+    <circle cx="55" cy="357" r="21" fill="#08776c"/><text x="55" y="365" text-anchor="middle" fill="white">2</text>
+    <rect x="99" y="329" width="709" height="109" rx="14" fill="#ffffff" stroke="#8dc9bc" stroke-width="2"/>
+    <text x="120" y="367" font-size="24" font-weight="bold" fill="#08776c">告警服务收到消息</text>
+    <text x="788" y="366" text-anchor="end" fill="#08776c" font-size="19">TracingLogger</text>
+    <rect x="120" y="385" width="155" height="36" rx="8" fill="#e3f4ef"/>
+    <text x="134" y="410" fill="#076b5e" font-size="19">日志 1 · …8c1b</text>
+    <text x="294" y="410">收到楼宇 34 的 Alarm #63</text>
+  </g>
+  <g id="s3">
+    <circle cx="55" cy="494" r="21" fill="#155fa8"/><text x="55" y="502" text-anchor="middle" fill="white">3</text>
+    <rect x="99" y="463" width="709" height="94" rx="14" fill="#e7f1fd"/>
+    <text x="120" y="500" font-size="24" font-weight="bold" fill="#155fa8">告警服务发起分类请求</text>
+    <text x="788" y="499" text-anchor="end" fill="#155fa8" font-size="19">NatsClientProxy</text>
+    <text x="120" y="535">代理读取原消息的编号，复制到新请求的消息头。</text>
+    <text x="100" y="592" fill="#076b5e" font-size="20">↓　NATS 请求 alarm.classify　·　沿用原编号</text>
+  </g>
+  <g id="s4">
+    <circle cx="55" cy="640" r="21" fill="#08776c"/><text x="55" y="648" text-anchor="middle" fill="white">4</text>
+    <rect x="99" y="612" width="709" height="106" rx="14" fill="#ffffff" stroke="#8dc9bc" stroke-width="2"/>
+    <text x="120" y="649" font-size="24" font-weight="bold" fill="#08776c">分类服务收到请求</text>
+    <text x="788" y="648" text-anchor="end" fill="#08776c" font-size="19">TracingLogger</text>
+    <rect x="120" y="666" width="155" height="36" rx="8" fill="#e3f4ef"/>
+    <text x="134" y="691" fill="#076b5e" font-size="19">日志 2 · …8c1b</text>
+    <text x="294" y="691">收到 Alarm #63 的分类请求</text>
+    <text x="100" y="751" fill="#526879" font-size="20">↓　NATS 回复分类结果 critical</text>
+  </g>
+  <g id="s5">
+    <circle cx="55" cy="786" r="21" fill="#08776c"/><text x="55" y="794" text-anchor="middle" fill="white">5</text>
+    <rect x="99" y="766" width="709" height="144" rx="14" fill="#ffffff" stroke="#8dc9bc" stroke-width="2"/>
+    <text x="120" y="801" font-size="24" font-weight="bold" fill="#08776c">告警服务继续处理</text>
+    <text x="788" y="800" text-anchor="end" fill="#08776c" font-size="19">仍从原消息读取编号</text>
+    <rect x="120" y="817" width="155" height="36" rx="8" fill="#e3f4ef"/>
+    <text x="134" y="842" fill="#076b5e" font-size="19">日志 3 · …8c1b</text>
+    <text x="294" y="842">分类结果为 critical</text>
+    <rect x="120" y="860" width="155" height="36" rx="8" fill="#e3f4ef"/>
+    <text x="134" y="885" fill="#076b5e" font-size="19">日志 4 · …8c1b</text>
+    <text x="294" y="885">已向 RabbitMQ 发布 notification.send</text>
+  </g>
+  <g id="s6">
+    <circle cx="55" cy="970" r="21" fill="#b34519"/><text x="55" y="978" text-anchor="middle" fill="white">6</text>
+    <rect x="99" y="937" width="709" height="101" rx="14" fill="#fff1e5"/>
+    <text x="120" y="976" fill="#9a3814" font-size="24" font-weight="bold">通知服务收到消息，但没有追踪编号</text>
+    <text x="120" y="1012">这次发送只带告警和分类。按编号搜索会停在第 4 行。</text>
+  </g>
+</svg>
+  </div>
+
+  <aside aria-live="polite">
+    <strong></strong>
+    <h2></h2>
+    <p></p>
+    <pre></pre>
+    <nav>
+      <button type="button" onclick="go(0)">总览</button>
+      <button type="button" id="prev" onclick="go(i - 1)">上一步</button>
+      <button type="button" id="next" onclick="go(i + 1)">开始</button>
+    </nav>
+    <div class="hint">点击图中步骤或按 ← → 键切换 · 离线回放实测样本</div>
+  </aside>
+</main>
+<script>
+const steps = [
+  [
+    "用一个编号还原告警经过",
+    "这次告警在两个服务留下了四行带编号的日志。图中只展示编号后四位，实际排查请搜索完整编号。点击步骤或按方向键查看。",
+    "01a2cd44-e4b8-7fd3-a071-a81955ea8c1b"
+  ],
+  [
+    "每条告警领一个编号",
+    "告警名称是随机的，可能重名。生成器每次都生成一个 UUIDv7，像在信封上贴一张新的快递单。编号在消息头里，正文仍然只有名称和楼宇编号。",
+    "alarm.created\ntrace-id → …8c1b\nAlarm #63 · buildingId 34"
+  ],
+  [
+    "告警服务打印第一行日志",
+    "TracingLogger 从当前收到的 NATS 消息头读出 trace-id，附在控制器名称后面。业务代码照常调用 debug()，无需手动拼接编号。",
+    "[AlarmsServiceController] [traceId: …8c1b]\nReceived alarm creation event"
+  ],
+  [
+    "分类请求沿用同一个编号",
+    "发起分类时，告警服务实际调用的是 NatsClientProxy.send()。代理从原消息读取编号，再把它写入分类请求。即使换了消息主题，编号也不会变。",
+    "alarm.created → alarm.classify\ntrace-id → …8c1b"
+  ],
+  [
+    "在另一个服务找到同一条告警",
+    "分类服务读到同一个编号，打印收到请求的日志。它再返回分类结果。这次是 critical，其他告警可能得到不同结果。",
+    "[AlarmsClassifierServiceController] [traceId: …8c1b]\nReceived new \"alarm.classify\" message"
+  ],
+  [
+    "原来的消息仍然可用",
+    "收到分类回复后，告警服务的日志器还能读取最初那条消息的编号。第 3 行记录分类，第 4 行记录发布完成。第 4 行由发送方打印。",
+    "[traceId: …8c1b] Alarm Alarm #63 classify as critical\n[traceId: …8c1b] Dispatched \"notification.send\" event"
+  ],
+  [
+    "为什么通知日志搜不到？",
+    "发送通知时用的是普通 RabbitMQ 客户端，没有复制 trace-id。通知服务也用普通 Logger。实测同一条通知重投后打印了两次，两行都没有这个编号。",
+    "notification.send\nAlarm #63 · buildingId 34 · critical\n未携带 trace-id"
+  ]
+];
+let i = 0;
+function go(n) {
+  i = Math.max(0, Math.min(n, steps.length - 1));
+  const q = s => document.querySelector(s);
+  q('aside strong').textContent = i ? `${i} / ${steps.length - 1}` : '全流程总览';
+  q('aside h2').textContent = steps[i][0];
+  q('aside p').textContent = steps[i][1];
+  q('aside pre').textContent = steps[i][2];
+  document.querySelectorAll('svg g').forEach(g => {
+    const id = Number(g.id.slice(1));
+    const show = !i || id === i;
+    g.style.opacity = show ? '1' : '0.22';
+  });
+  q('#prev').disabled = !i;
+  q('#next').textContent = i === 0 ? '开始' : i === steps.length - 1 ? '重看' : '下一步';
+  q('#next').onclick = () => go(i === steps.length - 1 ? 1 : i + 1);
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') go(i + 1);
+  if (e.key === 'ArrowLeft') go(i - 1);
+});
+document.querySelectorAll('svg g').forEach(g => {
+  g.addEventListener('click', () => go(Number(g.id.slice(1))));
+});
+go(0);
+</script>
+</body>
+</html>

@@ -1,17 +1,17 @@
-import { Controller, Inject, Logger } from '@nestjs/common';
+import { Controller, Inject } from '@nestjs/common';
 import { ClientProxy, EventPattern, Payload } from '@nestjs/microservices';
-import { NATS_MESSAGE_BROKER, NOTIFICATIONS_SERVICE } from './constants.js';
+import { NOTIFICATIONS_SERVICE } from './constants.js';
 import { lastValueFrom } from 'rxjs';
+import { TracingLogger } from '@app/tracing/tracing.logger.js';
+import { NatsClientProxy } from '@app/tracing/nats-client/nats-client.proxy.js';
 
 @Controller()
 export class AlarmsServiceController {
-  private readonly logger = new Logger(AlarmsServiceController.name);
-
   constructor(
-    @Inject(NATS_MESSAGE_BROKER)
-    private readonly natsMessageBrokerClient: ClientProxy,
+    private readonly natsMessageBrokerClient: NatsClientProxy,
     @Inject(NOTIFICATIONS_SERVICE)
     private readonly notificationsService: ClientProxy,
+    private readonly logger: TracingLogger,
   ) {}
 
   // 同一条告警只请求一次分类。跨服务时序见 https://github.com/13RTK/nestjs-microservice/blob/baff37b8c79a728a859030eb57c3e11a9322cc61/docs/alarm-flow/README.md

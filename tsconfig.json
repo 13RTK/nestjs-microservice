@@ -35,6 +35,12 @@
       "@app/schemas/*": [
         "./libs/schemas/src/*"
       ],
+      "@app/tracing": [
+        "./libs/tracing/src/index.ts"
+      ],
+      "@app/tracing/*": [
+        "./libs/tracing/src/*"
+      ],
       "@app/workflows": [
         "./libs/workflows/src/index.ts"
       ],
