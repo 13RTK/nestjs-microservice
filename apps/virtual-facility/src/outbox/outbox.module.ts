@@ -15,6 +15,7 @@ import { ScheduleModule } from '@nestjs/schedule';
         options: {
           urls: [process.env.RABBITMQ_URL!],
           queue: 'workflows-service',
+          persistent: true,
         },
       },
     ]),

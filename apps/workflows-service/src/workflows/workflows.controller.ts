@@ -7,18 +7,41 @@ import {
   type UpdateWorkflowDto,
 } from '@app/workflows';
 import { idSchema } from '@app/schemas';
-import { EventPattern, Payload } from '@nestjs/microservices';
+import { Ctx, EventPattern, Payload, RmqContext } from '@nestjs/microservices';
+import { InjectDrizzle } from '@nestjs/drizzle';
+import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { inbox } from '../inbox/db/schema.js';
 
 @Controller('workflows')
 export class WorkflowsController {
-  constructor(private readonly workflowsService: WorkflowsService) {}
+  constructor(
+    private readonly workflowsService: WorkflowsService,
+    @InjectDrizzle() private readonly db: NodePgDatabase,
+  ) {}
 
-  @EventPattern('workflows.create')
-  create(
+  @EventPattern<string>('workflows.create')
+  async create(
     @Payload({ schema: createWorkflowSchema })
     createWorkflowDto: CreateWorkflowDto,
+
+    @Ctx() context: RmqContext,
   ) {
-    return this.workflowsService.create(createWorkflowDto);
+    const message = context.getMessage();
+
+    await this.db
+      .insert(inbox)
+      .values({
+        messageId: message.properties.messageId,
+        pattern: context.getPattern(),
+        status: 'pending',
+        payload: createWorkflowDto,
+      })
+      .onConflictDoNothing({
+        target: inbox.messageId,
+      });
+
+    const channel = context.getChannelRef();
+    channel.ack(message);
   }
 
   @Get()
