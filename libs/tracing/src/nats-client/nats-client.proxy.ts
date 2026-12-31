@@ -10,6 +10,7 @@ import {
 import * as nats from '@nats-io/transport-node';
 import { Observable } from 'rxjs';
 import { NATS_BROKER } from './constants.js';
+import { getTraceId } from '../trace-id.js';
 
 @Injectable({ scope: Scope.REQUEST })
 export class NatsClientProxy {
@@ -33,8 +34,11 @@ export class NatsClientProxy {
   }
 
   private setTraceId(dataOrRecord: any) {
+    const traceId = getTraceId(this.ctx.getContext());
+    if (!traceId) return dataOrRecord;
+
     const headers = dataOrRecord?.headers ?? nats.headers();
-    headers.set('trace-id', this.ctx.getContext().getHeaders().get('trace-id'));
+    headers.set('trace-id', traceId);
 
     if (dataOrRecord instanceof NatsRecord) {
       return new NatsRecordBuilder(dataOrRecord.data)

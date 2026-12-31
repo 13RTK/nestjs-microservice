@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>从一条告警追到四行日志</title>
+<title>从一条告警追到七行日志</title>
 <style>
 :root { color-scheme: light dark }
 * { box-sizing: border-box }
@@ -126,19 +126,19 @@ svg g {
 <body>
 <main>
   <div class="diagram">
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 1060" width="840" height="1060" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" fill="#19364e" role="img" aria-labelledby="title desc">
-  <title id="title">如何用一个追踪编号找到同一条告警的四行日志</title>
-  <desc id="desc">生成器在 NATS 消息头写入 trace-id。告警服务记录收到消息，代理复制编号，分类服务记录请求。告警服务记录结果和发布通知。RabbitMQ 通知没有携带此编号。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 1155" width="840" height="1155" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" fill="#19364e" role="img" aria-labelledby="title desc">
+  <title id="title">如何用一个追踪编号找到同一条告警的七行日志</title>
+  <desc id="desc">生成器在 NATS 消息头写入 trace-id。告警服务记录收到消息，代理复制编号，分类服务记录请求。告警服务记录结果和发布通知。RabbitMQ 通知携带相同编号，重投时仍能读取。</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#53758b"/></marker>
   </defs>
-  <rect width="840" height="1060" fill="#f8fafc"/>
-  <text x="32" y="48" font-size="32" font-weight="bold">一条告警，怎样串起两个服务的日志？</text>
-  <text x="34" y="85" font-size="20" fill="#526879">实测样本　Alarm #63　／　楼宇 34　／　分类 critical</text>
+  <rect width="840" height="1155" fill="#f8fafc"/>
+  <text x="32" y="48" font-size="32" font-weight="bold">一条告警，怎样串起三个服务的日志？</text>
+  <text x="34" y="85" font-size="20" fill="#526879">实测样本　Alarm #323　／　楼宇 70　／　分类 critical</text>
   <rect x="32" y="105" width="776" height="52" rx="12" fill="#e3f4ef"/>
-  <text x="51" y="139" font-size="20" font-family="Menlo, monospace" fill="#076b5e">trace-id = 01a2cd44-e4b8-7fd3-a071-a81955ea8c1b</text>
+  <text x="51" y="139" font-size="20" font-family="Menlo, monospace" fill="#076b5e">trace-id = 01a2cd4c-149b-7998-8430-662828bc6e78</text>
   <path d="M55 225V335 M55 380V472 M55 515V618 M55 660V764" fill="none" stroke="#53758b" stroke-width="3" marker-end="url(#arrow)"/>
-  <path d="M55 810V947" fill="none" stroke="#53758b" stroke-width="3" stroke-dasharray="7 6" marker-end="url(#arrow)"/>
+  <path d="M55 810V947" fill="none" stroke="#53758b" stroke-width="3"  marker-end="url(#arrow)"/>
   <g id="s1">
     <circle cx="55" cy="205" r="21" fill="#155fa8"/><text x="55" y="213" text-anchor="middle" fill="white">1</text>
     <rect x="99" y="179" width="709" height="94" rx="14" fill="#e7f1fd"/>
@@ -153,8 +153,8 @@ svg g {
     <text x="120" y="367" font-size="24" font-weight="bold" fill="#08776c">告警服务收到消息</text>
     <text x="788" y="366" text-anchor="end" fill="#08776c" font-size="19">TracingLogger</text>
     <rect x="120" y="385" width="155" height="36" rx="8" fill="#e3f4ef"/>
-    <text x="134" y="410" fill="#076b5e" font-size="19">日志 1 · …8c1b</text>
-    <text x="294" y="410">收到楼宇 34 的 Alarm #63</text>
+    <text x="134" y="410" fill="#076b5e" font-size="19">日志 1 · …6e78</text>
+    <text x="294" y="410">收到楼宇 70 的 Alarm #323</text>
   </g>
   <g id="s3">
     <circle cx="55" cy="494" r="21" fill="#155fa8"/><text x="55" y="502" text-anchor="middle" fill="white">3</text>
@@ -170,8 +170,8 @@ svg g {
     <text x="120" y="649" font-size="24" font-weight="bold" fill="#08776c">分类服务收到请求</text>
     <text x="788" y="648" text-anchor="end" fill="#08776c" font-size="19">TracingLogger</text>
     <rect x="120" y="666" width="155" height="36" rx="8" fill="#e3f4ef"/>
-    <text x="134" y="691" fill="#076b5e" font-size="19">日志 2 · …8c1b</text>
-    <text x="294" y="691">收到 Alarm #63 的分类请求</text>
+    <text x="134" y="691" fill="#076b5e" font-size="19">日志 2 · …6e78</text>
+    <text x="294" y="691">收到 Alarm #323 的分类请求</text>
     <text x="100" y="751" fill="#526879" font-size="20">↓　NATS 回复分类结果 critical</text>
   </g>
   <g id="s5">
@@ -180,17 +180,26 @@ svg g {
     <text x="120" y="801" font-size="24" font-weight="bold" fill="#08776c">告警服务继续处理</text>
     <text x="788" y="800" text-anchor="end" fill="#08776c" font-size="19">仍从原消息读取编号</text>
     <rect x="120" y="817" width="155" height="36" rx="8" fill="#e3f4ef"/>
-    <text x="134" y="842" fill="#076b5e" font-size="19">日志 3 · …8c1b</text>
+    <text x="134" y="842" fill="#076b5e" font-size="19">日志 3 · …6e78</text>
     <text x="294" y="842">分类结果为 critical</text>
     <rect x="120" y="860" width="155" height="36" rx="8" fill="#e3f4ef"/>
-    <text x="134" y="885" fill="#076b5e" font-size="19">日志 4 · …8c1b</text>
+    <text x="134" y="885" fill="#076b5e" font-size="19">日志 4 · …6e78</text>
     <text x="294" y="885">已向 RabbitMQ 发布 notification.send</text>
   </g>
   <g id="s6">
-    <circle cx="55" cy="970" r="21" fill="#b34519"/><text x="55" y="978" text-anchor="middle" fill="white">6</text>
-    <rect x="99" y="937" width="709" height="101" rx="14" fill="#fff1e5"/>
-    <text x="120" y="976" fill="#9a3814" font-size="24" font-weight="bold">通知服务收到消息，但没有追踪编号</text>
-    <text x="120" y="1012">这次发送只带告警和分类。按编号搜索会停在第 4 行。</text>
+    <circle cx="55" cy="970" r="21" fill="#08776c"/><text x="55" y="978" text-anchor="middle" fill="white">6</text>
+    <rect x="99" y="937" width="709" height="192" rx="14" fill="#ffffff" stroke="#8dc9bc" stroke-width="2"/>
+    <text x="120" y="975" fill="#08776c" font-size="24" font-weight="bold">通知服务收到 RabbitMQ 消息</text>
+    <text x="788" y="974" text-anchor="end" fill="#08776c" font-size="19">RmqRecord 消息头</text>
+    <rect x="120" y="990" width="155" height="36" rx="8" fill="#e3f4ef"/>
+    <text x="134" y="1015" fill="#076b5e" font-size="19">日志 5 · …6e78</text>
+    <text x="294" y="1015">首次收到通知，演示 NACK 重新入队</text>
+    <rect x="120" y="1033" width="155" height="36" rx="8" fill="#e3f4ef"/>
+    <text x="134" y="1058" fill="#076b5e" font-size="19">日志 6 · …6e78</text>
+    <text x="294" y="1058">再次收到同一条通知，编号不变</text>
+    <rect x="120" y="1076" width="155" height="36" rx="8" fill="#e3f4ef"/>
+    <text x="134" y="1101" fill="#076b5e" font-size="19">日志 7 · …6e78</text>
+    <text x="294" y="1101">识别到重投，准备发送 ACK</text>
   </g>
 </svg>
   </div>
@@ -212,38 +221,38 @@ svg g {
 const steps = [
   [
     "用一个编号还原告警经过",
-    "这次告警在两个服务留下了四行带编号的日志。图中只展示编号后四位，实际排查请搜索完整编号。点击步骤或按方向键查看。",
-    "01a2cd44-e4b8-7fd3-a071-a81955ea8c1b"
+    "这次告警在三个服务留下了七行带编号的日志。图中只展示编号后四位，实际排查请搜索完整编号。点击步骤或按方向键查看。",
+    "01a2cd4c-149b-7998-8430-662828bc6e78"
   ],
   [
     "每条告警领一个编号",
     "告警名称是随机的，可能重名。生成器每次都生成一个 UUIDv7，像在信封上贴一张新的快递单。编号在消息头里，正文仍然只有名称和楼宇编号。",
-    "alarm.created\ntrace-id → …8c1b\nAlarm #63 · buildingId 34"
+    "alarm.created\ntrace-id → …6e78\nAlarm #323 · buildingId 70"
   ],
   [
     "告警服务打印第一行日志",
     "TracingLogger 从当前收到的 NATS 消息头读出 trace-id，附在控制器名称后面。业务代码照常调用 debug()，无需手动拼接编号。",
-    "[AlarmsServiceController] [traceId: …8c1b]\nReceived alarm creation event"
+    "[AlarmsServiceController] [traceId: …6e78]\nReceived alarm creation event"
   ],
   [
     "分类请求沿用同一个编号",
     "发起分类时，告警服务实际调用的是 NatsClientProxy.send()。代理从原消息读取编号，再把它写入分类请求。即使换了消息主题，编号也不会变。",
-    "alarm.created → alarm.classify\ntrace-id → …8c1b"
+    "alarm.created → alarm.classify\ntrace-id → …6e78"
   ],
   [
     "在另一个服务找到同一条告警",
     "分类服务读到同一个编号，打印收到请求的日志。它再返回分类结果。这次是 critical，其他告警可能得到不同结果。",
-    "[AlarmsClassifierServiceController] [traceId: …8c1b]\nReceived new \"alarm.classify\" message"
+    "[AlarmsClassifierServiceController] [traceId: …6e78]\nReceived new \"alarm.classify\" message"
   ],
   [
     "原来的消息仍然可用",
     "收到分类回复后，告警服务的日志器还能读取最初那条消息的编号。第 3 行记录分类，第 4 行记录发布完成。第 4 行由发送方打印。",
-    "[traceId: …8c1b] Alarm Alarm #63 classify as critical\n[traceId: …8c1b] Dispatched \"notification.send\" event"
+    "[traceId: …6e78] Alarm Alarm #323 classify as critical\n[traceId: …6e78] Dispatched \"notification.send\" event"
   ],
   [
-    "为什么通知日志搜不到？",
-    "发送通知时用的是普通 RabbitMQ 客户端，没有复制 trace-id。通知服务也用普通 Logger。实测同一条通知重投后打印了两次，两行都没有这个编号。",
-    "notification.send\nAlarm #63 · buildingId 34 · critical\n未携带 trace-id"
+    "重投时还认得这条通知吗？",
+    "告警服务用 RmqRecord 把原编号放进 RabbitMQ 消息头。通知服务首次处理时要求重新入队，再次收到时仍然读到相同编号，打印第 7 行后发送 ACK。",
+    "notification.send\nAlarm #323 · buildingId 70 · critical\ntrace-id → …6e78"
   ]
 ];
 let i = 0;

@@ -1,4 +1,5 @@
-import { Controller, Logger } from '@nestjs/common';
+import { Controller } from '@nestjs/common';
+import { TracingLogger } from '@app/tracing';
 import {
   Ctx,
   EventPattern,
@@ -9,7 +10,7 @@ import { Channel, ConsumeMessage } from 'amqplib';
 
 @Controller()
 export class NotificationsServiceController {
-  private readonly logger = new Logger(NotificationsServiceController.name);
+  constructor(private readonly logger: TracingLogger) {}
 
   // 手动确认演示（第 5–8 步） https://github.com/13RTK/nestjs-microservice/blob/baff37b8c79a728a859030eb57c3e11a9322cc61/docs/alarm-flow/alarm-flow.html
   // 对照阅读 https://github.com/13RTK/nestjs-microservice/blob/baff37b8c79a728a859030eb57c3e11a9322cc61/docs/alarm-flow/flow.txt

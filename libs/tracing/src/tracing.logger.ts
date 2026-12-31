@@ -2,14 +2,17 @@ import { ConsoleLogger, Inject, Injectable, Scope } from '@nestjs/common';
 import { INQUIRER } from '@nestjs/core';
 import {
   CONTEXT,
-  NatsContext,
+  type NatsContext,
+  type RmqContext,
   type RequestContext,
 } from '@nestjs/microservices';
+import { getTraceId } from './trace-id.js';
 
 @Injectable({ scope: Scope.REQUEST })
 export class TracingLogger extends ConsoleLogger {
   constructor(
-    @Inject(CONTEXT) private readonly ctx: RequestContext<unknown, NatsContext>,
+    @Inject(CONTEXT)
+    private readonly ctx: RequestContext<unknown, NatsContext | RmqContext>,
     @Inject(INQUIRER) host: object,
   ) {
     const clsName = host?.constructor?.name;
@@ -17,10 +20,7 @@ export class TracingLogger extends ConsoleLogger {
   }
 
   protected override formatContext(context: string): string {
-    // To add support for other message brokers, check the instance type of this.ctx.getContext()
-    // For example: if (this.ctx.getContext() instanceof RmqContext) { ... }
-    const headers = this.ctx.getContext().getHeaders();
-    const traceId = headers?.get('trace-id') || headers?.get('traceId');
+    const traceId = getTraceId(this.ctx.getContext());
     return (
       super.formatContext(context) + (traceId ? `[traceId: ${traceId}] ` : '')
     );

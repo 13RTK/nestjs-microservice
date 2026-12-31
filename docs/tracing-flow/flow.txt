@@ -1,42 +1,44 @@
 一条告警的追踪编号
 ==================
 
-实测样本    Alarm #63 / buildingId 34 / critical
-完整编号    01a2cd44-e4b8-7fd3-a071-a81955ea8c1b
-下文用 …8c1b 缩写，检索时请使用完整编号。
+实测样本    Alarm #323 / buildingId 70 / critical
+完整编号    01a2cd4c-149b-7998-8430-662828bc6e78
+下文用 …6e78 缩写，检索时请使用完整编号。
 
 01  alarms-generator
     TracingService 生成 UUIDv7，写入消息头 trace-id
     |
-    | NATS  alarm.created  …8c1b
+    | NATS  alarm.created  …6e78
     v
 02  alarms-service
-    日志 1  [traceId: …8c1b] 收到 Alarm #63
+    日志 1  [traceId: …6e78] 收到 Alarm #323
     |
 03  NatsClientProxy.send() 复制原消息头中的编号
     |
-    | NATS  alarm.classify  …8c1b
+    | NATS  alarm.classify  …6e78
     v
 04  alarms-classifier-service
-    日志 2  [traceId: …8c1b] 收到分类请求
+    日志 2  [traceId: …6e78] 收到分类请求
     |
     | NATS 回复  { category: "critical" }
     v
 05  alarms-service 继续处理原来的告警
-    日志 3  [traceId: …8c1b] 得到分类结果 critical
+    日志 3  [traceId: …6e78] 得到分类结果 critical
     |
-    | 发布 notification.send，只带 alarm 和 category
+    | 发布 notification.send，消息头带 trace-id = …6e78
     v
     RabbitMQ
-    |---- 发布完成后，告警服务打印日志 4  [traceId: …8c1b] 已发布通知
+    |---- 发布完成后，告警服务打印日志 4  [traceId: …6e78] 已发布通知
     |
     +---> 06  notifications-service
-              收到通知，普通日志里没有 traceId
-              首次要求重新入队，再次收到后确认
+              日志 5  [traceId: …6e78] 首次收到，NACK 重新入队
+              日志 6  [traceId: …6e78] 再次收到同一条通知
+              日志 7  [traceId: …6e78] 准备发送 ACK
 
-为什么同一条消息能在两个服务里被找到？
+为什么同一条消息能在三个服务里被找到？
   TracingService     生成编号，每次新告警只生成一次。
   NatsClientProxy    传递编号，向分类服务发请求时沿用原编号。
+  RmqRecord          携带编号，跨到 RabbitMQ 也沿用同一编号。
   TracingLogger      打印编号，从各自收到的消息头读取。
 
 发布完成和通知处理是两个独立动作，日志 4 不能证明通知已处理。
