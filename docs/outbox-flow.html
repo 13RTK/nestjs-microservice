@@ -69,10 +69,61 @@ footer { margin-top: 12px; color:var(--dim); font-size: 12px }
   .pair>div+div { padding-left: 10px }
   .start { gap: 2px 10px }
 }
+
+@media (min-width: 861px) {
+  main { display: grid; grid-template-columns: minmax(0,1fr) 360px; max-width: 1120px; align-items: start; gap: 20px }
+  .case { position: sticky; top: 12px; border: 1px solid var(--line); border-radius: var(--r); padding: 16px }
+}
+[data-step] { cursor: pointer }
+#sources {
+  --accent-code: light-dark(#135d9d, #93c5fd);
+  --subtle-code: light-dark(#516579, #a6bad0);
+  border-top: 1px solid var(--border, light-dark(#d8e3ec,#334155));
+  margin-top: 14px;
+  padding-top: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+#sources h3 { font-size: 14px; margin: 0; display: inline }
+#sources small { color: var(--subtle-code); font-size: 11px; margin-left: 8px }
+#sources section { margin-top: 12px }
+#sources code {
+  display: block;
+  font: 12px/1.5 var(--font-mono, ui-monospace, monospace);
+  overflow-wrap: anywhere;
+}
+#sources section > code { margin-bottom: 5px }
+#sources section > code span { color: var(--subtle-code) }
+#sources section > code b { display: block; font-size: 13px }
+#sources section > div { position: relative; padding-block: 3px }
+#sources a {
+  position: absolute;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-code);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  width: 65px;
+  line-height: 22px;
+  text-align: center;
+  border-radius: 5px;
+  text-decoration: none;
+}
+#sources summary { cursor: pointer; margin-left: 75px; line-height: 22px }
+#sources summary::marker { color: var(--subtle-code) }
+#sources a:hover, #sources summary:hover { text-decoration: underline }
+#sources details code {
+  border-radius: 7px;
+  background: var(--code-background, light-dark(#eef5fc,#1e293b));
+  margin: 6px 0;
+  padding: 8px;
+}
+#sources details span { display: grid; grid-template-columns: 3ch minmax(0,1fr); white-space: pre-wrap }
+#sources i { font-style: normal; color: var(--subtle-code); user-select: none }
 </style>
 </head>
 <body>
 <main>
+  <div class="diagram">
   <div class="start" data-step="1"><h2>用户提交新楼宇</h2><code>POST /buildings</code></div>
   <div class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 1v20m-6-6 6 6 6-6"/></svg></div>
   <section class="node tx" data-step="2">
@@ -104,10 +155,11 @@ footer { margin-top: 12px; color:var(--dim); font-size: 12px }
     </section>
     <section class="node end" data-step="6">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM9 13h6m-3-3v6"/></svg>
-      <div><h2>接收方 · 创建工作流</h2><p>工作流服务收到消息，给楼宇 12 新增一条工作流记录。</p></div>
+      <div><h2>接收方 · 创建工作流</h2><p>先把消息登记到 Inbox，后台再给楼宇 12 创建工作流。</p></div>
     </section>
   </div>
   <p class="note">这两步各自进行。发送方划掉任务时，无需等待工作流建好。</p>
+  </div>
   <section class="case">
     <div class="result" aria-live="polite">
       <strong>全流程</strong><b>Outbox 是一张待发清单</b>
@@ -115,8 +167,9 @@ footer { margin-top: 12px; color:var(--dim); font-size: 12px }
       <pre></pre>
     </div>
     <nav><button onclick="go(0)">总览</button><button id="prev" onclick="go(i-1)">上一步</button><button id="next" onclick="go(i+1)">开始</button></nav>
+    <div id="sources" aria-live="polite" hidden></div>
+  <footer>可按左右方向键切换。编号为示例，演示不访问真实服务。</footer>
   </section>
-  <footer>沿用项目告警图的逐步讲解方式。可按左右方向键切换。编号为示例，演示不访问真实服务。</footer>
 </main>
 <script>
 const steps = [
@@ -126,12 +179,118 @@ const steps = [
   ['发出前停机怎么办？', '只要任务还在数据库中，服务恢复后就能再次读到它。后台每 10 秒检查一次，每次最多取 1000 条，先取较早写入的记录。', 'OutboxProcessor.processOutboxMessage()'],
   ['把任务交给 RabbitMQ', '后台把任务编号 42 放进消息属性，消息正文里带着楼宇编号 12 和工作流名称。', 'workflows-service 队列  ·  workflows.create'],
   ['发送方清理待发清单', '发布操作成功返回后，后台删除第 42 号任务。这只能说明发送方完成了发布，不能证明工作流已经创建。', '先发布，再按 outbox.id 删除'],
-  ['接收方写入工作流', '工作流服务收到消息后直接新增一条记录。这一步和上一步没有固定先后顺序。', 'workflows 表  ·  buildingId = 12'],
-  ['发出了，却没来得及删除？', '如果发送方这时停机，恢复后还会读到第 42 号任务。两次消息的编号相同，接收方仍会分别写入。两次写入都成功，就会有两条工作流。', '一次创建请求 → 两次发布 → 可能生成两条工作流']
+  ['接收方写入工作流', '工作流服务先登记消息。后台再创建工作流，把这条消息标记为已处理。发送方无需等待这些步骤。', 'workflows 表  ·  buildingId = 12'],
+  ['发出了，却没来得及删除？', '如果发送方这时停机，恢复后还会读到第 42 号任务。两次消息的编号相同。只要原登记还在，Inbox 的唯一约束就会拦住重复登记。', '两次发布 → 同一编号 → 只登记一次']
 ];
+const revision = "24020fff2146654d87c745e9c398b1c995d30468";
+const sources = [
+  [ // 步骤 1
+    ["apps/virtual-facility/src/buildings/buildings.controller.ts",
+      [21,"指定楼宇接口路径","@Controller('buildings')"],
+      [25,"校验 POST 请求并调用创建方法","@Post()\ncreate(\n  @Body({ schema: createBuildingSchema })\n  createBuildingDto: CreateBuildingDto,\n) {\n  return this.buildingsService.create(createBuildingDto);"]
+    ]
+  ],
+  [ // 步骤 2
+    ["apps/virtual-facility/src/buildings/buildings.service.ts",
+      [20,"开启数据库事务","return this.db.transaction(async (tx) => {"],
+      [21,"写入楼宇并取回编号","const [createdBuilding] = await tx\n  .insert(buildings)\n  .values(createBuildingDto)\n  .returning();"],
+      [27,"在同一事务写入待发任务","await tx.insert(outbox).values({\n  type: 'workflows.create',\n  payload: {\n    name: 'my workflow',\n    buildingId: createdBuilding.id,\n  } satisfies CreateWorkflowDto,\n  target: WORKFLOWS_SERVICE.description!,\n});"],
+      [36,"结束事务并返回楼宇","  return createdBuilding;\n});"]
+    ]
+  ],
+  [ // 步骤 3
+    ["apps/virtual-facility/src/outbox/outbox.processor.ts",
+      [24,"每 10 秒触发一次","@Cron(CronExpression.EVERY_10_SECONDS)"],
+      [28,"指定接收方和每批上限","const messages = await this.outboxService.getUnprocessedMessages({\n  target: WORKFLOWS_SERVICE.description!,\n  take: 1000,\n});"]
+    ],
+    ["apps/virtual-facility/src/outbox/outbox.service.ts",
+      [18,"按创建时间取最早的待发任务","return this.db\n  .select()\n  .from(outbox)\n  .where(eq(outbox.target, options.target))\n  .orderBy(asc(outbox.createdAt))\n  .limit(options.take);"]
+    ]
+  ],
+  [ // 步骤 4
+    ["apps/virtual-facility/src/outbox/outbox.processor.ts",
+      [43,"用 Outbox 主键作为消息编号","const rmqRecord = new RmqRecord(outbox.payload, {\n  messageId: `${outbox.id}`,\n});"],
+      [47,"发布消息并等待结果","await lastValueFrom(this.workflowsService.emit(outbox.type, rmqRecord));"]
+    ],
+    ["apps/virtual-facility/src/outbox/outbox.module.ts",
+      [14,"指定 RabbitMQ 队列与持久化选项","transport: Transport.RMQ,\noptions: {\n  urls: [process.env.RABBITMQ_URL!],\n  queue: 'workflows-service',\n  persistent: true,"]
+    ]
+  ],
+  [ // 步骤 5
+    ["apps/virtual-facility/src/outbox/outbox.processor.ts",
+      [35,"先等待发布成功","await this.dispatchWorkflowEvent(message);"],
+      [37,"仅删除对应的待发记录","await this.db.delete(outbox).where(eq(outbox.id, message.id));"]
+    ]
+  ],
+  [ // 步骤 6
+    ["apps/workflows-service/src/workflows/workflows.controller.ts",
+      [31,"按消息编号去重并登记待处理任务","await this.db\n  .insert(inbox)\n  .values({\n    messageId: message.properties.messageId,\n    pattern: context.getPattern(),\n    status: 'pending',\n    payload: createWorkflowDto,\n  })\n  .onConflictDoNothing({\n    target: inbox.messageId,\n  });"]
+    ],
+    ["apps/workflows-service/src/workflows/workflows-inbox.processor.ts",
+      [15,"定时触发处理","@Cron(CronExpression.EVERY_10_SECONDS)"],
+      [38,"插入工作流","const [newWorkflowEntity] = await tx\n  .insert(workflows)\n  .values(createWorkflowDto)\n  .returning();"],
+      [45,"标记本条消息已处理","await tx\n  .update(inbox)\n  .set({ status: 'processed' })\n  .where(eq(inbox.id, message.id));"]
+    ]
+  ],
+  [ // 步骤 7
+    ["apps/virtual-facility/src/outbox/outbox.processor.ts",
+      [35,"发布和删除之间可能停机","await this.dispatchWorkflowEvent(message);\n\nawait this.db.delete(outbox).where(eq(outbox.id, message.id));"],
+      [44,"重发时仍使用原编号","messageId: `${outbox.id}`,"]
+    ],
+    ["apps/workflows-service/src/inbox/db/schema.ts",
+      [16,"限制消息编号唯一","messageId: text().notNull().unique(),"]
+    ],
+    ["apps/workflows-service/src/workflows/workflows.controller.ts",
+      [39,"编号重复时跳过插入",".onConflictDoNothing({\n  target: inbox.messageId,\n});"]
+    ]
+  ]
+];
+// 每一步按文件分组，每个条目包含起始行、作用和该版本的源码。
+function showSources(step) {
+  const panel = document.getElementById('sources');
+  panel.replaceChildren();
+  panel.hidden = step === 0;
+  if (!step) return;
+  function add(parent, tag, text) {
+    const el = document.createElement(tag);
+    if (text) el.textContent = text;
+    parent.append(el);
+    return el;
+  }
+  add(panel, 'h3', '对应源码');
+  add(panel, 'small', '展开看代码 · 点击行号跳到 GitHub');
+  for (const [path, ...parts] of sources[step - 1]) {
+    const file = add(panel, 'section');
+    const name = add(file, 'code');
+    const cut = path.lastIndexOf('/') + 1;
+    if (cut) add(name, 'span', path.slice(0, cut));
+    add(name, 'b', path.slice(cut));
+    for (const [start, label, source] of parts) {
+      const lines = source.split('\n');
+      const end = start + lines.length - 1;
+      const range = 'L' + start + (end > start ? '-L' + end : '');
+      const row = add(file, 'div');
+      const link = add(row, 'a', end === start ? '第 ' + start + ' 行' : start + '–' + end + ' 行');
+      link.href = 'https://github.com/13RTK/nestjs-microservice/blob/' + revision + '/' + path + '#' + range;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.title = path + '#' + range;
+      const details = add(row, 'details');
+      add(details, 'summary', label);
+      const snippet = add(details, 'code');
+      lines.forEach((line, k) => {
+        const item = add(snippet, 'span');
+        add(item, 'i', String(start + k));
+        item.append(line);
+      });
+    }
+  }
+}
+
 let i = 0;
 function go(n) {
   i = Math.max(0, Math.min(n, steps.length - 1));
+  showSources(i);
   const q = s => document.querySelector(s);
   q('strong').textContent = i ? i + ' / ' + (steps.length - 1) : '全流程';
   ['b','p','pre'].forEach((s,k) => q('.result '+s).textContent = steps[i][k]);
@@ -144,6 +303,9 @@ function go(n) {
   q('#next').textContent = i === 0 ? '开始' : i === steps.length - 1 ? '重看' : '下一步';
   q('#next').onclick = () => go(i === steps.length - 1 ? 1 : i + 1);
 }
+document.querySelectorAll('[data-step]').forEach(el => {
+  el.addEventListener('click', () => go(Number(el.dataset.step)));
+});
 document.onkeydown = e => {
   if (e.key === 'ArrowRight') go(i + 1);
   if (e.key === 'ArrowLeft') go(i - 1);

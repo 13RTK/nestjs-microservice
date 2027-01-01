@@ -14,7 +14,7 @@ body {
 }
 main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 330px;
+  grid-template-columns: minmax(0, 1fr) 360px;
   align-items: start;
   gap: 20px;
   max-width: 1320px;
@@ -51,7 +51,7 @@ h2 {
 }
 p {
   margin: 0 0 12px;
-  min-height: 92px;
+  min-height: 0;
   font-size: 14px;
   color: var(--muted-foreground, light-dark(#405a71, #cbd5e1));
 }
@@ -121,6 +121,50 @@ svg g {
   aside { padding: 12px }
 }
 @media (prefers-reduced-motion: reduce) { svg g { transition: none } }
+#sources {
+  --accent-code: light-dark(#135d9d, #93c5fd);
+  --subtle-code: light-dark(#516579, #a6bad0);
+  border-top: 1px solid var(--border, light-dark(#d8e3ec,#334155));
+  margin-top: 14px;
+  padding-top: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+#sources h3 { font-size: 14px; margin: 0; display: inline }
+#sources small { color: var(--subtle-code); font-size: 11px; margin-left: 8px }
+#sources section { margin-top: 12px }
+#sources code {
+  display: block;
+  font: 12px/1.5 var(--font-mono, ui-monospace, monospace);
+  overflow-wrap: anywhere;
+}
+#sources section > code { margin-bottom: 5px }
+#sources section > code span { color: var(--subtle-code) }
+#sources section > code b { display: block; font-size: 13px }
+#sources section > div { position: relative; padding-block: 3px }
+#sources a {
+  position: absolute;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-code);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  width: 65px;
+  line-height: 22px;
+  text-align: center;
+  border-radius: 5px;
+  text-decoration: none;
+}
+#sources summary { cursor: pointer; margin-left: 75px; line-height: 22px }
+#sources summary::marker { color: var(--subtle-code) }
+#sources a:hover, #sources summary:hover { text-decoration: underline }
+#sources details code {
+  border-radius: 7px;
+  background: var(--code-background, light-dark(#eef5fc,#1e293b));
+  margin: 6px 0;
+  padding: 8px;
+}
+#sources details span { display: grid; grid-template-columns: 3ch minmax(0,1fr); white-space: pre-wrap }
+#sources i { font-style: normal; color: var(--subtle-code); user-select: none }
 </style>
 </head>
 <body>
@@ -214,6 +258,7 @@ svg g {
       <button type="button" id="prev" onclick="go(i - 1)">上一步</button>
       <button type="button" id="next" onclick="go(i + 1)">开始</button>
     </nav>
+    <div id="sources" aria-live="polite" hidden></div>
     <div class="hint">点击图中步骤或按 ← → 键切换 · 离线回放实测样本</div>
   </aside>
 </main>
@@ -255,9 +300,116 @@ const steps = [
     "notification.send\nAlarm #323 · buildingId 70 · critical\ntrace-id → …6e78"
   ]
 ];
+const revision = "24020fff2146654d87c745e9c398b1c995d30468";
+const sources = [
+  [ // 步骤 1
+    ["libs/tracing/src/tracing.service.ts",
+      [7,"生成 UUIDv7","return randomUUIDv7();"]
+    ],
+    ["apps/alarms-generator/src/alarms-generator.service.ts",
+      [21,"写入 trace-id 消息头","headers.set('trace-id', this.tracingService.generateTraceId());"],
+      [28,"把消息头附到告警上","const natsRecord = new NatsRecordBuilder(alarmCreatedEvent)\n  .setHeaders(headers)\n  .build();"],
+      [32,"发布 alarm.created","this.alarmsService.emit('alarm.created', natsRecord);"]
+    ]
+  ],
+  [ // 步骤 2
+    ["apps/alarms-service/src/alarms-service.controller.ts",
+      [25,"接收告警并打印日志 1","@EventPattern<string>('alarm.created')\nasync create(\n  @Payload() data: { name: string; buildingId: number },\n  @Ctx() context: NatsContext,\n) {\n  this.logger.debug(`Received alarm creation event: ${JSON.stringify(data)}`);"]
+    ],
+    ["libs/tracing/src/trace-id.ts",
+      [4,"从消息头读取编号","const headers = context.getMetadata();\nreturn headers?.['trace-id'] || headers?.traceId;"]
+    ],
+    ["libs/tracing/src/tracing.logger.ts",
+      [22,"在类名后追加追踪编号","protected override formatContext(context: string): string {\n  const traceId = getTraceId(this.ctx.getContext());\n  return (\n    super.formatContext(context) + (traceId ? `[traceId: ${traceId}] ` : '')\n  );"]
+    ]
+  ],
+  [ // 步骤 3
+    ["apps/alarms-service/src/alarms-service.controller.ts",
+      [33,"发起分类请求，等待回复","const alarmClassification = await lastValueFrom(\n  this.natsMessageBrokerClient.send('alarm.classify', data),\n);"]
+    ],
+    ["libs/tracing/src/nats-client/nats-client.proxy.ts",
+      [26,"发送前调用 setTraceId","return this.client.send(pattern, this.setTraceId(data));"],
+      [37,"读取原编号并写入新消息头","const traceId = getTraceId(this.ctx.getContext());\nif (!traceId) return dataOrRecord;\n\nconst headers = dataOrRecord?.headers ?? nats.headers();\nheaders.set('trace-id', traceId);"],
+      [49,"将消息头和正文打包","return new NatsRecordBuilder()\n  .setData(dataOrRecord)\n  .setHeaders(headers)\n  .build();"]
+    ]
+  ],
+  [ // 步骤 4
+    ["apps/alarms-classifier-service/src/alarms-classifier-service.controller.ts",
+      [9,"接收分类请求并打印日志 2","@MessagePattern('alarm.classify')\nclassifyAlarm(@Payload() data: unknown) {\n  this.logger.debug(\n    `Received new \"alarm.classify\" message: ${JSON.stringify(data)}`,\n  );"],
+      [15,"随机选择类别并回复","return {\n  category: ['critical', 'non-critical', 'invalid'][\n    Math.floor(Math.random() * 3)\n  ],\n};"]
+    ],
+    ["libs/tracing/src/tracing.logger.ts",
+      [23,"给分类服务的日志加上编号","const traceId = getTraceId(this.ctx.getContext());\nreturn (\n  super.formatContext(context) + (traceId ? `[traceId: ${traceId}] ` : '')"]
+    ]
+  ],
+  [ // 步骤 5
+    ["apps/alarms-service/src/alarms-service.controller.ts",
+      [37,"打印分类结果（日志 3）","this.logger.debug(\n  `Alarm ${data.name} classify as ${alarmClassification.category}`,\n);"],
+      [41,"把原编号写入 RabbitMQ 消息头","const traceId = getTraceId(context);\nconst record = new RmqRecord(\n  { alarm: data, category: alarmClassification.category },\n  { headers: traceId ? { 'trace-id': traceId } : {} },\n);"],
+      [46,"发布 notification.send","const notify = this.notificationsService.emit('notification.send', record);"],
+      [49,"等待发布完成并打印日志 4","await lastValueFrom(notify);\nthis.logger.debug('Dispatched \"notification.send\" event');"]
+    ]
+  ],
+  [ // 步骤 6
+    ["apps/notifications-service/src/notifications-service.controller.ts",
+      [20,"每次投递都打印（日志 5、6）","this.logger.debug(\n  `Send notification about the alarm: ${JSON.stringify(data)}`,\n);"],
+      [37,"首次拒绝并重新入队","channel.nack(originalMsg, false, true);"],
+      [30,"重投时打印日志 7 并确认","if (originalMsg.fields.redelivered) {\n  this.logger.verbose('Message already redelivered. Acknowledging it.');\n  channel.ack(originalMsg);\n  return;"]
+    ],
+    ["libs/tracing/src/trace-id.ts",
+      [4,"从 RabbitMQ 消息头取回原编号","const headers = context.getMetadata();\nreturn headers?.['trace-id'] || headers?.traceId;"]
+    ],
+    ["libs/tracing/src/tracing.logger.ts",
+      [23,"把编号附到每行通知日志","const traceId = getTraceId(this.ctx.getContext());\nreturn (\n  super.formatContext(context) + (traceId ? `[traceId: ${traceId}] ` : '')"]
+    ]
+  ]
+];
+// 每一步按文件分组，每个条目包含起始行、作用和该版本的源码。
+function showSources(step) {
+  const panel = document.getElementById('sources');
+  panel.replaceChildren();
+  panel.hidden = step === 0;
+  if (!step) return;
+  function add(parent, tag, text) {
+    const el = document.createElement(tag);
+    if (text) el.textContent = text;
+    parent.append(el);
+    return el;
+  }
+  add(panel, 'h3', '对应源码');
+  add(panel, 'small', '展开看代码 · 点击行号跳到 GitHub');
+  for (const [path, ...parts] of sources[step - 1]) {
+    const file = add(panel, 'section');
+    const name = add(file, 'code');
+    const cut = path.lastIndexOf('/') + 1;
+    if (cut) add(name, 'span', path.slice(0, cut));
+    add(name, 'b', path.slice(cut));
+    for (const [start, label, source] of parts) {
+      const lines = source.split('\n');
+      const end = start + lines.length - 1;
+      const range = 'L' + start + (end > start ? '-L' + end : '');
+      const row = add(file, 'div');
+      const link = add(row, 'a', end === start ? '第 ' + start + ' 行' : start + '–' + end + ' 行');
+      link.href = 'https://github.com/13RTK/nestjs-microservice/blob/' + revision + '/' + path + '#' + range;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.title = path + '#' + range;
+      const details = add(row, 'details');
+      add(details, 'summary', label);
+      const snippet = add(details, 'code');
+      lines.forEach((line, k) => {
+        const item = add(snippet, 'span');
+        add(item, 'i', String(start + k));
+        item.append(line);
+      });
+    }
+  }
+}
+
 let i = 0;
 function go(n) {
   i = Math.max(0, Math.min(n, steps.length - 1));
+  showSources(i);
   const q = s => document.querySelector(s);
   q('aside strong').textContent = i ? `${i} / ${steps.length - 1}` : '全流程总览';
   q('aside h2').textContent = steps[i][0];

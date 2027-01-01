@@ -14,7 +14,7 @@ body {
 }
 main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 330px;
+  grid-template-columns: minmax(0, 1fr) 360px;
   align-items: start;
   gap: 20px;
   max-width: 1320px;
@@ -51,7 +51,7 @@ h2 {
 }
 p {
   margin: 0 0 12px;
-  min-height: 92px;
+  min-height: 0;
   font-size: 14px;
   color: var(--muted-foreground, light-dark(#405a71, #cbd5e1));
 }
@@ -113,6 +113,50 @@ svg g {
     min-height: 0;
   }
 }
+#sources {
+  --accent-code: light-dark(#135d9d, #93c5fd);
+  --subtle-code: light-dark(#516579, #a6bad0);
+  border-top: 1px solid var(--border, light-dark(#d8e3ec,#334155));
+  margin-top: 14px;
+  padding-top: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+#sources h3 { font-size: 14px; margin: 0; display: inline }
+#sources small { color: var(--subtle-code); font-size: 11px; margin-left: 8px }
+#sources section { margin-top: 12px }
+#sources code {
+  display: block;
+  font: 12px/1.5 var(--font-mono, ui-monospace, monospace);
+  overflow-wrap: anywhere;
+}
+#sources section > code { margin-bottom: 5px }
+#sources section > code span { color: var(--subtle-code) }
+#sources section > code b { display: block; font-size: 13px }
+#sources section > div { position: relative; padding-block: 3px }
+#sources a {
+  position: absolute;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-code);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  width: 65px;
+  line-height: 22px;
+  text-align: center;
+  border-radius: 5px;
+  text-decoration: none;
+}
+#sources summary { cursor: pointer; margin-left: 75px; line-height: 22px }
+#sources summary::marker { color: var(--subtle-code) }
+#sources a:hover, #sources summary:hover { text-decoration: underline }
+#sources details code {
+  border-radius: 7px;
+  background: var(--code-background, light-dark(#eef5fc,#1e293b));
+  margin: 6px 0;
+  padding: 8px;
+}
+#sources details span { display: grid; grid-template-columns: 3ch minmax(0,1fr); white-space: pre-wrap }
+#sources i { font-style: normal; color: var(--subtle-code); user-select: none }
 </style>
 </head>
 <body>
@@ -256,6 +300,7 @@ svg g {
       <button type="button" id="prev" onclick="go(i - 1)">上一步</button>
       <button type="button" id="next" onclick="go(i + 1)">开始</button>
     </nav>
+    <div id="sources" aria-live="polite" hidden></div>
     <div class="hint">可按键盘左右方向键逐步切换 · 示例数据，不访问真实服务</div>
   </aside>
 </main>
@@ -302,9 +347,131 @@ const steps = [
     "const [workflow] = await tx.insert(workflows).values(dto).returning();\nawait tx.update(inbox)\n  .set({ status: 'processed' })\n  .where(eq(inbox.id, message.id));"
   ]
 ];
+const revision = "24020fff2146654d87c745e9c398b1c995d30468";
+const sources = [
+  [ // 步骤 1
+    ["apps/virtual-facility/src/buildings/buildings.service.ts",
+      [20,"开启事务并写入楼宇","return this.db.transaction(async (tx) => {\n  const [createdBuilding] = await tx\n    .insert(buildings)\n    .values(createBuildingDto)\n    .returning();"],
+      [27,"一起登记待发任务","await tx.insert(outbox).values({\n  type: 'workflows.create',\n  payload: {\n    name: 'my workflow',\n    buildingId: createdBuilding.id,\n  } satisfies CreateWorkflowDto,\n  target: WORKFLOWS_SERVICE.description!,\n});"]
+    ],
+    ["apps/virtual-facility/src/outbox/outbox.module.ts",
+      [17,"指定队列，启用消息持久化","queue: 'workflows-service',\npersistent: true,"]
+    ],
+    ["apps/virtual-facility/src/outbox/outbox.processor.ts",
+      [24,"每 10 秒触发一次","@Cron(CronExpression.EVERY_10_SECONDS)"],
+      [43,"设置消息编号并发布","const rmqRecord = new RmqRecord(outbox.payload, {\n  messageId: `${outbox.id}`,\n});\n\nawait lastValueFrom(this.workflowsService.emit(outbox.type, rmqRecord));"],
+      [35,"等发布成功后删除待发记录","await this.dispatchWorkflowEvent(message);\n\nawait this.db.delete(outbox).where(eq(outbox.id, message.id));"]
+    ]
+  ],
+  [ // 步骤 2
+    ["apps/workflows-service/src/main.ts",
+      [15,"监听工作流队列，关闭自动确认","queue: 'workflows-service',\nnoAck: false,"]
+    ],
+    ["apps/workflows-service/src/workflows/workflows.controller.ts",
+      [22,"订阅事件并用 Zod 校验正文","@EventPattern<string>('workflows.create')\nasync create(\n  @Payload({ schema: createWorkflowSchema })\n  createWorkflowDto: CreateWorkflowDto,"],
+      [29,"取得原始消息","const message = context.getMessage();"],
+      [31,"读取编号并尝试登记","await this.db\n  .insert(inbox)\n  .values({\n    messageId: message.properties.messageId,\n    pattern: context.getPattern(),\n    status: 'pending',\n    payload: createWorkflowDto,\n  })"]
+    ]
+  ],
+  [ // 步骤 3
+    ["apps/workflows-service/src/workflows/workflows.controller.ts",
+      [31,"写入编号、待处理状态和正文","await this.db\n  .insert(inbox)\n  .values({\n    messageId: message.properties.messageId,\n    pattern: context.getPattern(),\n    status: 'pending',\n    payload: createWorkflowDto,\n  })"]
+    ],
+    ["apps/workflows-service/src/inbox/db/schema.ts",
+      [17,"定义事件名、状态和正文列","pattern: text().notNull(),\nstatus: inboxStatus().notNull(),\npayload: json().$type<Record<string, unknown>>().notNull(),"]
+    ]
+  ],
+  [ // 步骤 4
+    ["apps/workflows-service/src/inbox/db/schema.ts",
+      [16,"对 messageId 设置唯一约束","messageId: text().notNull().unique(),"]
+    ],
+    ["apps/workflows-service/src/workflows/workflows.controller.ts",
+      [39,"编号冲突时跳过插入",".onConflictDoNothing({\n  target: inbox.messageId,\n});"]
+    ]
+  ],
+  [ // 步骤 5
+    ["apps/workflows-service/src/main.ts",
+      [16,"让消费者手动确认","noAck: false,"]
+    ],
+    ["apps/workflows-service/src/workflows/workflows.controller.ts",
+      [31,"等待 Inbox 写入操作","await this.db\n  .insert(inbox)"],
+      [39,"重复编号也视为已登记",".onConflictDoNothing({\n  target: inbox.messageId,\n});"],
+      [43,"通过原通道确认本次投递","const channel = context.getChannelRef();\nchannel.ack(message);"]
+    ]
+  ],
+  [ // 步骤 6
+    ["docker-compose.yaml",
+      [31,"配置三个工作流服务副本","deploy:\n  replicas: 3"]
+    ],
+    ["apps/workflows-service/src/workflows/workflows-inbox.processor.ts",
+      [15,"每 10 秒执行一次","@Cron(CronExpression.EVERY_10_SECONDS)"],
+      [30,"每批最多处理 100 条","take: 100,"]
+    ],
+    ["apps/workflows-service/src/inbox/inbox.service.ts",
+      [19,"开启事务","await this.db.transaction(async (tx) => {"],
+      [20,"按时间取待处理消息","const messages = await tx\n  .select()\n  .from(inbox)\n  .where(eq(inbox.status, 'pending'))\n  .orderBy(asc(inbox.createdAt), asc(inbox.id))\n  .limit(options.take)"],
+      [26,"锁定选中行，跳过其他副本已锁的行",".for('update', { skipLocked: true });"]
+    ]
+  ],
+  [ // 步骤 7
+    ["apps/workflows-service/src/inbox/inbox.service.ts",
+      [19,"开启本批次事务","await this.db.transaction(async (tx) => {"],
+      [32,"把同一个 tx 传给回调","await process(messages, tx);"]
+    ],
+    ["apps/workflows-service/src/workflows/workflows-inbox.processor.ts",
+      [23,"筛选创建事件并传入 tx",".filter((message) => message.pattern === 'workflows.create')\n.map((message) => {\n  return this.createWorkflow(message, tx);"],
+      [36,"校验工作流数据","const createWorkflowDto = createWorkflowSchema.parse(message.payload);"],
+      [38,"在事务中创建工作流","const [newWorkflowEntity] = await tx\n  .insert(workflows)\n  .values(createWorkflowDto)\n  .returning();"],
+      [45,"按当前行主键更新处理状态","await tx\n  .update(inbox)\n  .set({ status: 'processed' })\n  .where(eq(inbox.id, message.id));"]
+    ]
+  ]
+];
+// 每一步按文件分组，每个条目包含起始行、作用和该版本的源码。
+function showSources(step) {
+  const panel = document.getElementById('sources');
+  panel.replaceChildren();
+  panel.hidden = step === 0;
+  if (!step) return;
+  function add(parent, tag, text) {
+    const el = document.createElement(tag);
+    if (text) el.textContent = text;
+    parent.append(el);
+    return el;
+  }
+  add(panel, 'h3', '对应源码');
+  add(panel, 'small', '展开看代码 · 点击行号跳到 GitHub');
+  for (const [path, ...parts] of sources[step - 1]) {
+    const file = add(panel, 'section');
+    const name = add(file, 'code');
+    const cut = path.lastIndexOf('/') + 1;
+    if (cut) add(name, 'span', path.slice(0, cut));
+    add(name, 'b', path.slice(cut));
+    for (const [start, label, source] of parts) {
+      const lines = source.split('\n');
+      const end = start + lines.length - 1;
+      const range = 'L' + start + (end > start ? '-L' + end : '');
+      const row = add(file, 'div');
+      const link = add(row, 'a', end === start ? '第 ' + start + ' 行' : start + '–' + end + ' 行');
+      link.href = 'https://github.com/13RTK/nestjs-microservice/blob/' + revision + '/' + path + '#' + range;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.title = path + '#' + range;
+      const details = add(row, 'details');
+      add(details, 'summary', label);
+      const snippet = add(details, 'code');
+      lines.forEach((line, k) => {
+        const item = add(snippet, 'span');
+        add(item, 'i', String(start + k));
+        item.append(line);
+      });
+    }
+  }
+}
+
 let i = 0;
 function go(n) {
   i = Math.max(0, Math.min(n, steps.length - 1));
+  showSources(i);
   const q = s => document.querySelector(s);
   q('aside strong').textContent = i ? `${i} / ${steps.length - 1}` : '全流程总览';
   q('aside h2').textContent = steps[i][0];
@@ -322,6 +489,12 @@ function go(n) {
 document.addEventListener('keydown', e => {
   if (e.key === 'ArrowRight') go(i + 1);
   if (e.key === 'ArrowLeft') go(i - 1);
+});
+document.querySelectorAll('svg g').forEach(g => {
+  g.addEventListener('click', () => {
+    const id = Number(g.id.slice(1));
+    go(id);
+  });
 });
 go(0);
 </script>
